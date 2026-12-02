@@ -1,0 +1,21 @@
+================================================================================
+ENLACE AL REPOSITORIO DE CÓDIGO FUENTE - PROYECTO MULTIMEDIA
+ESCUELA SUPERIOR DE INFORMÁTICA DE CIUDAD REAL (UCLM)
+================================================================================
+
+Título del Proyecto: SquirrelMedia - Reproductor Audiovisual Avanzado
+Tema Seleccionado: Reproductor de contenido audiovisual (Tema 2 del enunciado)
+Grupo de Prácticas: 01
+
+Enlace al Repositorio de Código:
+URL: https://github.com/PabloSanchezIglesias/SquirrelMedia
+
+Rama principal: main
+
+Instrucciones rápidas para clonar y ejecutar:
+  git clone https://github.com/PabloSanchezIglesias/SquirrelMedia.git
+  cd SquirrelMedia
+  pip install -r aplicacion/requirements.txt
+  python aplicacion/main.py
+
+================================================================================

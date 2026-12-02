@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Compilaciones locales de PyInstaller (superan límite de 100 MB de GitHub)
+aplicacion/dist/
+aplicacion/build/
+dist/
+build/
+
+# Paquetes comprimidos y capturas temporales antiguas
+Proyecto_multimedia_grupo_practicas_01.zip
+aplicacion/capturas/Captura_PotPlayer_*.png
+*.log
+.DS_Store
+Thumbs.db
