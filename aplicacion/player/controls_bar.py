@@ -26,9 +26,12 @@ class SeekSlider(QSlider):
         super().__init__(Qt.Orientation.Horizontal, parent)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._is_dragging = False
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
+            self._is_dragging = True
+            self.setSliderDown(True)
             val = self._pos_to_val(event.position().x())
             self.setValue(val)
             self.seek_requested.emit(val)
@@ -41,7 +44,22 @@ class SeekSlider(QSlider):
         time_str = self._format_ms(val)
         global_pos = self.mapToGlobal(QPoint(int(event.position().x()), -24))
         QToolTip.showText(global_pos, time_str, self)
-        super().mouseMoveEvent(event)
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            self.setValue(val)
+            self.seek_requested.emit(val)
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton and self._is_dragging:
+            self._is_dragging = False
+            val = self._pos_to_val(event.position().x())
+            self.setValue(val)
+            self.setSliderDown(False)
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
 
     def _pos_to_val(self, x: float) -> int:
         ratio = max(0.0, min(1.0, x / max(1, self.width())))

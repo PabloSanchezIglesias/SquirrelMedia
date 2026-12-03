@@ -40,7 +40,7 @@ La aplicación reproduce archivos locales en los formatos más habituales (MP4, 
 
 ### 2.2 Requisitos Funcionales (RF)
 - **RF-01:** Reproducción de vídeo y audio en los formatos principales (MP4, MKV, AVI, MOV, WebM, MP3, WAV, AAC, FLAC).
-- **RF-02:** Controles completos de reproducción (Play/Pausa, Stop, saltos de +/-5s y +/-30s, avance fotograma a fotograma y barra de tiempo con vista previa).
+- **RF-02:** Controles completos de reproducción (Play/Pausa, Stop, saltos de +/-5s y +/-30s, avance fotograma a fotograma y barra de tiempo con vista previa y arrastre continuo *scrubbing*).
 - **RF-03:** Control de volumen (0-100%, silencio) y velocidad de reproducción (0.25x a 4.0x).
 - **RF-04:** Panel Lateral `F8` con cola de reproducción, repetición/aleatorio e inspector de metadatos y códecs.
 - **RF-05:** Gestión avanzada de subtítulos (`.srt`/`.vtt`), sincronización fina (`+/-100ms`, `+/-500ms`), tamaño de texto y **generación automática de subtítulos a partir del audio**.
