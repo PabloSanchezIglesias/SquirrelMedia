@@ -596,7 +596,7 @@ class MainWindow(QMainWindow):
         dur = self.player.duration()
         is_playing = (self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState)
         self.controls_bar.update_time(pos_ms, dur)
-        self.control_center_dialog.update_player_pos(pos_ms, is_playing)
+        self.control_center_dialog.update_player_pos(pos_ms, is_playing, self.player.playbackRate())
         if is_playing and self.eq_engine.is_playing:
             self.eq_engine.sync_position(pos_ms, force=False)
 
@@ -617,6 +617,7 @@ class MainWindow(QMainWindow):
     def _on_playback_state_changed(self, state: QMediaPlayer.PlaybackState):
         is_playing = (state == QMediaPlayer.PlaybackState.PlayingState)
         self.controls_bar.set_playing_state(is_playing)
+        self.control_center_dialog.update_player_pos(self.player.position(), is_playing, self.player.playbackRate())
         self._update_audio_routing()
 
     def _on_media_status_changed(self, status: QMediaPlayer.MediaStatus):

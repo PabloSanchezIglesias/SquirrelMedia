@@ -376,6 +376,11 @@ class StreamDownloadDialog(QDialog):
         self.btn_cancel.clicked.connect(self.cancel_download)
         btn_row.addWidget(self.btn_cancel)
 
+        self.btn_close = QPushButton("Cerrar")
+        self.btn_close.setMinimumHeight(34)
+        self.btn_close.clicked.connect(self.close)
+        btn_row.addWidget(self.btn_close)
+
         layout.addLayout(btn_row)
 
     def _show_inline_notice(self, text: str, is_error: bool = False):
@@ -456,12 +461,9 @@ class StreamDownloadDialog(QDialog):
                     extra = " Se iniciará la generación automática de subtítulos." if should_auto_gen else ""
                     self._show_inline_notice(f"{sub_notice}{extra}", is_error=False)
 
+            # Mantener la ventana abierta al finalizar para que el usuario vea el resultado,
+            # el aviso de subtítulos o pueda descargar otro enlace sin reabrirla.
             self.file_downloaded.emit(path_or_err, should_auto_gen, sub_notice)
-            # Si hubo aviso integrado de subtítulos, dejarlo visible 1.8 s antes de cerrar la ventana
-            if sub_notice:
-                QTimer.singleShot(1800, self.accept)
-            else:
-                self.accept()
         else:
             self.lbl_status.setStyleSheet("color: #ef4444; font-weight: bold; font-size: 11.5px;")
             self.lbl_status.setText("No se pudo completar la descarga.")

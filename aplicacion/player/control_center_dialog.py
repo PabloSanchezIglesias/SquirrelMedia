@@ -247,10 +247,10 @@ class ControlCenterDialog(QDialog):
         layout.addStretch()
         return widget
 
-    def update_player_pos(self, pos_ms: int, is_playing: bool = False):
+    def update_player_pos(self, pos_ms: int, is_playing: bool = False, playback_rate: float = 1.0):
         self.current_player_pos_ms = pos_ms
-        if hasattr(self, "spectrum_widget") and self.isVisible():
-            self.spectrum_widget.update_position(pos_ms, is_playing)
+        if hasattr(self, "spectrum_widget"):
+            self.spectrum_widget.update_position(pos_ms, is_playing, playback_rate)
 
     def set_a(self):
         self.point_a_ms = self.current_player_pos_ms

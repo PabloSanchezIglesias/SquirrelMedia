@@ -1,11 +1,12 @@
 """
 Analizador de Espectro de Audio en Tiempo Real mediante FFT (Transformada Rápida de Fourier).
-Decodifica la pista de audio con FFmpeg en segundo plano y calcula las bandas de frecuencia
-sincronizadas con la posición actual de reproducción en SquirrelMedia.
+Interpolación temporal de alta precisión a 60 FPS con suavizado de ataque/caída,
+escala en decibelios (dB), etiquetas de frecuencias y regiones Graves / Medios / Agudos.
 """
 import math
 import os
 import subprocess
+import time
 from typing import Optional
 import numpy as np
 from PyQt6.QtWidgets import QWidget
@@ -18,7 +19,7 @@ class AudioPCMExtractor(QThread):
     loaded_signal = pyqtSignal(str, object, int)
     error_signal = pyqtSignal(str)
 
-    def __init__(self, media_path: str, sample_rate: int = 22050, max_seconds: int = 900):
+    def __init__(self, media_path: str, sample_rate: int = 22050, max_seconds: int = 1800):
         super().__init__()
         self.media_path = media_path
         self.sample_rate = sample_rate
@@ -61,7 +62,7 @@ class AudioPCMExtractor(QThread):
 
 
 class SpectrumAnalyzerWidget(QWidget):
-    """Widget gráfico de 32 barras de espectro FFT en paleta Ardilla (naranja, marrón y verde)."""
+    """Widget gráfico fluido (60 FPS) de 32 barras FFT con escala dB y regiones de frecuencia."""
 
     def __init__(self, num_bars: int = 32, parent=None):
         super().__init__(parent)
@@ -74,20 +75,49 @@ class SpectrumAnalyzerWidget(QWidget):
 
         self.levels = np.zeros(self.num_bars, dtype=np.float32)
         self.peaks = np.zeros(self.num_bars, dtype=np.float32)
+        self.peak_vel = np.zeros(self.num_bars, dtype=np.float32)
         self.eq_bands_db = np.zeros(10, dtype=np.float32)
         self._eq_center_freqs = np.array([32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], dtype=np.float32)
         self._window = np.hanning(self.fft_size).astype(np.float32)
+        self._window_norm = float(np.sum(self._window)) * 0.5
         self._extractor: Optional[AudioPCMExtractor] = None
+
+        # Reloj interpolado para renderizado real a 60 FPS aunque QMediaPlayer emita cada ~100-200 ms
         self._is_playing = False
-        self._last_pos_ms = 0
+        self._anchor_pos_ms = 0.0
+        self._anchor_perf = time.perf_counter()
+        self._playback_rate = 1.0
 
-        self.setMinimumHeight(210)
+        self._band_bins = []
+        self._band_eq_log_freqs = np.zeros(self.num_bars, dtype=np.float32)
+        self._precompute_band_mapping()
 
-        # Temporizador de refresco suave (~30 fps) para caída natural de barras y picos
-        self._decay_timer = QTimer(self)
-        self._decay_timer.setInterval(33)
-        self._decay_timer.timeout.connect(self._on_tick)
-        self._decay_timer.start()
+        self.setMinimumHeight(270)
+
+        # Temporizador de refresco continuo a ~60 FPS (16 ms)
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(16)
+        self._refresh_timer.timeout.connect(self._on_tick)
+        self._refresh_timer.start()
+
+    def _precompute_band_mapping(self):
+        """Precalcula los rangos de bins FFT para cada barra logarítmica (<0.3 ms por frame)."""
+        freqs = np.fft.rfftfreq(self.fft_size, d=1.0 / self.sample_rate)
+        max_freq = min(10500.0, self.sample_rate / 2.0 - 1.0)
+        edges = np.geomspace(40.0, max_freq, self.num_bars + 1)
+
+        self._band_bins = []
+        log_centers = []
+        for i in range(self.num_bars):
+            lo_idx = int(np.searchsorted(freqs, edges[i]))
+            hi_idx = int(np.searchsorted(freqs, edges[i + 1]))
+            if hi_idx <= lo_idx:
+                hi_idx = min(freqs.size, lo_idx + 1)
+            lo_idx = min(lo_idx, freqs.size - 1)
+            hi_idx = max(lo_idx + 1, min(hi_idx, freqs.size))
+            self._band_bins.append((lo_idx, hi_idx))
+            log_centers.append(math.log10(math.sqrt(edges[i] * edges[i + 1])))
+        self._band_eq_log_freqs = np.asarray(log_centers, dtype=np.float32)
 
     def load_media(self, media_path: str):
         """Inicia la extracción asíncrona de audio para un nuevo archivo multimedia."""
@@ -97,6 +127,7 @@ class SpectrumAnalyzerWidget(QWidget):
         self.samples = None
         self.levels.fill(0.0)
         self.peaks.fill(0.0)
+        self.peak_vel.fill(0.0)
         self.status_text = f"Analizando audio de {os.path.basename(media_path)}..."
         self.update()
 
@@ -109,8 +140,10 @@ class SpectrumAnalyzerWidget(QWidget):
         if media_path != self.current_media_path:
             return
         self.samples = samples
-        self.sample_rate = sample_rate
-        self.status_text = f"FFT activo · {os.path.basename(media_path)} ({sample_rate} Hz)"
+        if sample_rate != self.sample_rate:
+            self.sample_rate = sample_rate
+            self._precompute_band_mapping()
+        self.status_text = f"FFT 60 FPS · {os.path.basename(media_path)} ({sample_rate} Hz)"
         self.update()
 
     def _on_pcm_error(self, msg: str):
@@ -118,12 +151,12 @@ class SpectrumAnalyzerWidget(QWidget):
         self.status_text = msg
         self.update()
 
-    def update_position(self, pos_ms: int, is_playing: bool):
-        """Actualiza la ventana temporal del análisis FFT sincronizada con el reproductor."""
-        self._last_pos_ms = pos_ms
-        self._is_playing = is_playing
-        if is_playing and self.samples is not None:
-            self._compute_fft_at(pos_ms)
+    def update_position(self, pos_ms: int, is_playing: bool, playback_rate: float = 1.0):
+        """Sincroniza el reloj interno de 60 FPS con la posición exacta de QMediaPlayer."""
+        self._anchor_pos_ms = float(pos_ms)
+        self._anchor_perf = time.perf_counter()
+        self._is_playing = bool(is_playing)
+        self._playback_rate = max(0.25, min(4.0, float(playback_rate)))
 
     def set_eq_bands(self, bands: list):
         """Aplica la curva del ecualizador de 10 bandas también a la visualización FFT."""
@@ -132,7 +165,7 @@ class SpectrumAnalyzerWidget(QWidget):
             arr[i] = float(bands[i])
         self.eq_bands_db = arr
 
-    def _compute_fft_at(self, pos_ms: int):
+    def _compute_fft_at(self, pos_ms: float):
         if self.samples is None or self.samples.size < self.fft_size:
             return
 
@@ -142,42 +175,49 @@ class SpectrumAnalyzerWidget(QWidget):
         if chunk.size < self.fft_size:
             return
 
-        spectrum = np.abs(np.fft.rfft(chunk * self._window))
-        freqs = np.fft.rfftfreq(self.fft_size, d=1.0 / self.sample_rate)
-
-        # Bandas logarítmicas de 40 Hz a 10 kHz
-        edges = np.geomspace(40.0, min(10500.0, self.sample_rate / 2.0 - 1.0), self.num_bars + 1)
-        new_levels = np.zeros(self.num_bars, dtype=np.float32)
-
+        spectrum = np.abs(np.fft.rfft(chunk * self._window)) / max(1.0, self._window_norm)
         log_eq_freqs = np.log10(self._eq_center_freqs)
-        for i in range(self.num_bars):
-            mask = (freqs >= edges[i]) & (freqs < edges[i + 1])
-            if np.any(mask):
-                mag = float(np.mean(spectrum[mask]))
-            else:
-                bin_idx = min(spectrum.size - 1, int(np.searchsorted(freqs, edges[i])))
-                mag = float(spectrum[bin_idx])
-            # Escala logarítmica en dB + ganancia del ecualizador interpolada en la banda
-            band_center = math.sqrt(edges[i] * edges[i + 1])
-            eq_db = float(np.interp(math.log10(band_center), log_eq_freqs, self.eq_bands_db))
-            db = 20.0 * np.log10(mag + 1e-6) + eq_db
-            norm = (db + 45.0) / 70.0
+        eq_offsets = np.interp(self._band_eq_log_freqs, log_eq_freqs, self.eq_bands_db)
+
+        new_levels = np.zeros(self.num_bars, dtype=np.float32)
+        for i, (lo_idx, hi_idx) in enumerate(self._band_bins):
+            band_slice = spectrum[lo_idx:hi_idx]
+            # RMS de la banda para una lectura más estable y legible
+            mag = float(np.sqrt(np.mean(band_slice * band_slice))) if band_slice.size > 0 else 0.0
+            db = 20.0 * math.log10(mag + 1e-6) + float(eq_offsets[i])
+            # Rango visual legible: -60 dB (0.0) hasta 0 dB (1.0)
+            norm = (db + 60.0) / 60.0
             new_levels[i] = max(0.0, min(1.0, norm))
 
-        # Suavizado rápido en subida y suave en bajada
-        self.levels = np.maximum(new_levels, self.levels * 0.72)
-        self.peaks = np.maximum(self.peaks, self.levels)
-        self.update()
+        # Suavizado natural a 60 FPS: subida ágil y caída suave sin saltos bruscos
+        rising = new_levels > self.levels
+        self.levels = np.where(
+            rising,
+            self.levels * 0.42 + new_levels * 0.58,
+            self.levels * 0.84 + new_levels * 0.16,
+        )
+
+        # Topes de pico con caída suave tipo gravedad
+        hit_peak = self.levels >= self.peaks
+        self.peaks = np.where(hit_peak, self.levels, self.peaks)
+        self.peak_vel = np.where(hit_peak, 0.0, self.peak_vel + 0.0012)
+        self.peaks = np.maximum(self.levels, self.peaks - self.peak_vel)
 
     def _on_tick(self):
-        if not self._is_playing:
-            if np.any(self.levels > 0.005) or np.any(self.peaks > 0.005):
-                self.levels *= 0.82
-                self.peaks *= 0.88
-                self.update()
-        else:
-            self.peaks = np.maximum(self.levels, self.peaks - 0.025)
+        if not self.isVisible():
+            return
+
+        if self._is_playing and self.samples is not None:
+            elapsed_ms = (time.perf_counter() - self._anchor_perf) * 1000.0 * self._playback_rate
+            interp_ms = self._anchor_pos_ms + elapsed_ms
+            self._compute_fft_at(interp_ms)
             self.update()
+        else:
+            if np.any(self.levels > 0.004) or np.any(self.peaks > 0.004):
+                self.levels *= 0.86
+                self.peaks *= 0.90
+                self.peak_vel.fill(0.0)
+                self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -185,43 +225,58 @@ class SpectrumAnalyzerWidget(QWidget):
 
         w = self.width()
         h = self.height()
-        margin_left = 14
-        margin_right = 14
-        margin_top = 28
-        margin_bottom = 26
+        margin_left = 44
+        margin_right = 16
+        margin_top = 34
+        margin_bottom = 42
 
         # Fondo negro profundo con borde marrón/naranja
         painter.fillRect(self.rect(), QColor("#080808"))
         painter.setPen(QPen(QColor("#7c4a26"), 1))
         painter.drawRoundedRect(1, 1, w - 2, h - 2, 4, 4)
 
-        # Cabecera de estado
+        # Cabecera de estado + leyenda de regiones
         painter.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
         painter.setPen(QColor("#4ade80"))
-        painter.drawText(margin_left, 18, self.status_text)
+        painter.drawText(14, 21, self.status_text)
 
-        plot_w = max(10, w - margin_left - margin_right)
-        plot_h = max(10, h - margin_top - margin_bottom)
+        plot_w = max(20, w - margin_left - margin_right)
+        plot_h = max(20, h - margin_top - margin_bottom)
 
-        # Rejilla horizontal sutil en marrón
-        painter.setPen(QPen(QColor("#3a2414"), 1, Qt.PenStyle.DashLine))
-        for step in [0.25, 0.5, 0.75, 1.0]:
-            y = margin_top + plot_h * (1.0 - step)
+        # Etiquetas y rejilla horizontal en decibelios (0 dB a -60 dB)
+        painter.setFont(QFont("Consolas", 8))
+        for frac, db_lbl in [(1.0, "  0dB"), (0.67, "-20dB"), (0.33, "-40dB"), (0.0, "-60dB")]:
+            y = margin_top + plot_h * (1.0 - frac)
+            painter.setPen(QPen(QColor("#2c1c10"), 1, Qt.PenStyle.DashLine))
             painter.drawLine(margin_left, int(y), margin_left + plot_w, int(y))
+            painter.setPen(QColor("#a68a6d"))
+            painter.drawText(6, int(y) + 4, db_lbl)
 
-        # Dibujo de barras FFT en verde vivo con base/picos naranja
+        # Separadores verticales suaves de zonas (Graves | Medios | Agudos)
+        painter.setPen(QPen(QColor("#3a2414"), 1, Qt.PenStyle.DotLine))
+        for zone_ratio in (0.33, 0.68):
+            zx = margin_left + int(zone_ratio * plot_w)
+            painter.drawLine(zx, margin_top, zx, margin_top + plot_h)
+
+        # Barras FFT con carriles oscuros de referencia + degradado verde -> naranja
         gap = 3.0
-        bar_w = max(3.0, (plot_w - gap * (self.num_bars - 1)) / self.num_bars)
+        bar_w = max(3.5, (plot_w - gap * (self.num_bars - 1)) / self.num_bars)
 
         grad = QLinearGradient(0, margin_top + plot_h, 0, margin_top)
         grad.setColorAt(0.0, QColor("#15803d"))
         grad.setColorAt(0.55, QColor("#22c55e"))
-        grad.setColorAt(0.88, QColor("#4ade80"))
-        grad.setColorAt(1.0, QColor("#fb923c"))
+        grad.setColorAt(0.84, QColor("#4ade80"))
+        grad.setColorAt(1.0, QColor("#f97316"))
 
         painter.setPen(Qt.PenStyle.NoPen)
+        slot_color = QColor("#141414")
         for i in range(self.num_bars):
             x = margin_left + i * (bar_w + gap)
+
+            # Carril de fondo para mejorar la legibilidad de cada banda
+            painter.setBrush(slot_color)
+            painter.drawRoundedRect(QRectF(x, margin_top, bar_w, plot_h), 2, 2)
+
             val = float(self.levels[i])
             bar_h = max(2.0, val * plot_h)
             y = margin_top + plot_h - bar_h
@@ -233,15 +288,27 @@ class SpectrumAnalyzerWidget(QWidget):
             peak_val = float(self.peaks[i])
             if peak_val > 0.02:
                 peak_y = margin_top + plot_h - peak_val * plot_h
-                painter.setBrush(QColor("#f97316"))
-                painter.drawRoundedRect(QRectF(x, peak_y - 2.5, bar_w, 2.5), 1, 1)
+                painter.setBrush(QColor("#fb923c"))
+                painter.drawRoundedRect(QRectF(x, peak_y - 3.0, bar_w, 3.0), 1, 1)
 
-        # Etiquetas del eje de frecuencias
+        # Etiquetas claras del eje de frecuencias
         painter.setFont(QFont("Consolas", 8))
-        painter.setPen(QColor("#d6b89c"))
-        freq_marks = [(0.0, "40Hz"), (0.25, "200Hz"), (0.5, "1kHz"), (0.75, "4kHz"), (0.94, "10kHz")]
+        painter.setPen(QColor("#e5d0bc"))
+        freq_marks = [
+            (0.00, "40Hz"), (0.16, "100Hz"), (0.33, "250Hz"),
+            (0.49, "500Hz"), (0.64, "1kHz"), (0.79, "3kHz"), (0.93, "10kHz")
+        ]
         for ratio, label in freq_marks:
-            fx = margin_left + int(ratio * plot_w)
-            painter.drawText(fx, h - 8, label)
+            fx = margin_left + int(ratio * (plot_w - 28))
+            painter.drawText(fx, margin_top + plot_h + 14, label)
+
+        # Leyenda de zonas Graves / Medios / Agudos
+        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        painter.setPen(QColor("#fb923c"))
+        painter.drawText(QRectF(margin_left, h - 18, plot_w * 0.33, 16), Qt.AlignmentFlag.AlignCenter, "GRAVES")
+        painter.setPen(QColor("#4ade80"))
+        painter.drawText(QRectF(margin_left + plot_w * 0.33, h - 18, plot_w * 0.35, 16), Qt.AlignmentFlag.AlignCenter, "MEDIOS (VOZ)")
+        painter.setPen(QColor("#fb923c"))
+        painter.drawText(QRectF(margin_left + plot_w * 0.68, h - 18, plot_w * 0.32, 16), Qt.AlignmentFlag.AlignCenter, "AGUDOS")
 
         painter.end()

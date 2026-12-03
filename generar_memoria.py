@@ -507,19 +507,20 @@ def generar_pdf(ruta_salida: str):
         style_body
     ))
     story.append(Paragraph(
-        "• <b>¿Qué es el Analizador de Espectro FFT?</b> Es un gráfico de 32 barras animadas en tonos naranja y verde que se mueven al "
-        "ritmo real del sonido. Usa la <i>Transformada Rápida de Fourier (FFT)</i> sobre el audio extraído en segundo plano para separar "
-        "el sonido por frecuencias: a la izquierda se ven los <b>graves</b> (40 Hz), en el centro las <b>voces y medios</b> (1 kHz) y a la derecha los <b>agudos</b> (10 kHz).",
+        "• <b>¿Qué es el Analizador de Espectro FFT (60 FPS)?</b> Es un gráfico muy fluido (interpolación a 60 FPS) de 32 barras "
+        "verdes y naranjas con carriles de lectura, escala en decibelios (<code>0 dB</code> a <code>-60 dB</code>) y zonas etiquetadas "
+        "para distinguir de un vistazo los <b>GRAVES</b> (40-250 Hz), <b>MEDIOS/VOZ</b> (250 Hz-3 kHz) y <b>AGUDOS</b> (3-10 kHz), "
+        "reflejando además en directo los ajustes del ecualizador de 10 bandas.",
         style_body
     ))
 
-    story.append(Paragraph("3.7 Descarga de YouTube/Web (Ctrl+U) y Control Remoto", style_h2))
+    story.append(Paragraph("3.7 Descarga de YouTube/Web (Ctrl+U), Dependencias y Control Remoto", style_h2))
     story.append(Paragraph(
         "Desde <b>Archivo / Herramientas → Descargar / Abrir URL (Ctrl+U)</b> se abre <code>StreamDownloadDialog</code> "
-        "(<code>stream_manager.py</code>) para pegar enlaces de YouTube u otras webs y descargar vídeo MP4 (H.264/AAC compatible) "
-        "o audio MP3 con <code>yt-dlp</code>. La descarga de subtítulos se ejecuta de forma independiente: si la web falla (ej. "
-        "HTTP 429), se muestra un aviso integrado, se eliminan archivos inútiles, se reproduce el vídeo sin bloqueos y se pueden "
-        "<b>generar subtítulos automáticamente</b> como respaldo. Al arrancar, la app comprueba librerías (ofreciendo instalarlas) y busca actualizaciones.",
+        "(<code>stream_manager.py</code>) para bajar vídeo MP4 (H.264/AAC compatible) o audio MP3 con <code>yt-dlp</code> sin "
+        "cerrar la ventana al terminar. Si los subtítulos web fallan (ej. HTTP 429), muestra un aviso integrado, limpia archivos "
+        "inútiles, reproduce el vídeo y puede <b>generar subtítulos automáticamente</b>. Al iniciar, comprueba librerías (con "
+        "instalación en 1 clic), evita errores <code>av1_mf</code>, busca actualizaciones en GitHub y ofrece Control Remoto Web (8080).",
         style_body
     ))
 
@@ -554,9 +555,9 @@ def generar_pdf(ruta_salida: str):
         "de <i>Multimedia</i> construyendo una herramienta real, cuidada y fácil de manejar:",
         style_body
     ))
-    story.append(Paragraph("1. <b>Identidad propia y gran legibilidad:</b> La paleta viva inspirada en ardillas (naranjas, marrones cálidos y verdes), junto con la corrección de todos los botones cortados, las flechas en los desplegables y las tarjetas de resultados de compresión, ofrecen una interfaz clara y agradable.", style_body))
-    story.append(Paragraph("2. <b>Cumplimiento completo del temario:</b> Se cubren todos los requisitos evaluables (reproducción acelerada, interacción Hw/Sw, compresión con métricas de porcentaje y ratio, descarga/actualización y comunicación en red).", style_body))
-    story.append(Paragraph("3. <b>Funciones avanzadas realmente útiles:</b> La generación automática de subtítulos en local, la descarga automática de subtítulos web y el analizador de espectro FFT en tiempo real aportan un valor diferencial demostrable en directo.", style_body))
+    story.append(Paragraph("1. <b>Identidad propia y gran legibilidad:</b> Fondo negro, barras finas verdes, líneas naranja/marrón, logotipo de ardilla con bellota, casillas verdes con tick (✓), flechas en desplegables, botones sin cortes y tarjetas claras de compresión.", style_body))
+    story.append(Paragraph("2. <b>Cumplimiento completo del temario:</b> Cubre todos los requisitos evaluables: reproducción fluida sin errores <code>av1_mf</code>, filtros de vídeo y ecualizador de 10 bandas reales, espectro FFT a 60 FPS, compresión con métricas y descarga web.", style_body))
+    story.append(Paragraph("3. <b>Resiliencia y facilidad de uso:</b> Comprobación e instalación automática de librerías al arrancar, búsqueda de actualizaciones en GitHub, volumen de 5 en 5 con la rueda y descarga web inmune a fallos de subtítulos.", style_body))
     story.append(Paragraph("4. <b>Estabilidad y rendimiento:</b> Al separar las operaciones pesadas en hilos secundarios, el reproductor responde siempre con rapidez sin congelar la pantalla.", style_body))
 
     story.append(Paragraph("4.2 Líneas de Trabajo Futuro", style_h2))
