@@ -290,6 +290,7 @@ QCheckBox::indicator {
 QCheckBox::indicator:checked {
     background-color: #22c55e;
     border-color: #4ade80;
+    image: url(sqassets:checkmark.png);
 }
 
 /* Sliders: barras finas de audio, progreso del vídeo y ecualizador en VERDE VIVO */

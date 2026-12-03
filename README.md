@@ -24,7 +24,8 @@
   - **Analizador de Espectro FFT en tiempo real** (32 bandas sincronizadas con el audio y el ecualizador).
   - **Bucle de repetición A-B** (`[`, `]`, `\`).
 - **Estudio de Compresión (`Ctrl + K`):** convierte vídeos y audios a H.264, H.265 (HEVC), VP9, MP3 o AAC, mostrando tarjetas visuales de tamaño original, comprimido, **porcentaje de ahorro (%)**, tasa de compresión (`X:1`) y botón **Ver Informe Texto** exportable a `.txt`.
-- **Descarga de YouTube y Web (`Ctrl + U`):** descarga vídeos MP4 o audios MP3 desde páginas web intentando descargar automáticamente sus subtítulos disponibles, o reproduce streams en directo.
+- **Descarga de YouTube y Web (`Ctrl + U`):** descarga vídeos MP4 (priorizando H.264/AAC compatible con Windows) o audios MP3. Si la descarga de subtítulos web falla (por ejemplo HTTP 429), muestra un aviso integrado, limpia los archivos inútiles, reproduce el vídeo igualmente y ofrece **generar subtítulos automáticamente en local** si faltan.
+- **Verificación e instalación automática al iniciar:** al arrancar, SquirrelMedia comprueba que todas las librerías requeridas estén instaladas (ofreciendo un botón para instalarlas automáticamente con `pip` si falta alguna) y busca actualizaciones en GitHub en segundo plano.
 - **Control Remoto Web (Móvil):** servidor local en el puerto `8080` accesible desde el menú **Herramientas → Control Remoto Web (Móvil)** para controlar la reproducción desde el navegador del móvil.
 
 ---

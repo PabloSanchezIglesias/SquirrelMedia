@@ -1,17 +1,61 @@
 """
 Gestor de streaming en red y descargas multimedia utilizando yt-dlp.
-Incluye diálogo gráfico para abrir streams o descargar vídeos/audios y subtítulos desde páginas web.
+Separa la descarga del vídeo (priorizando H.264/AAC compatible con Windows) de la descarga
+de subtítulos web para que un error en subtítulos (ej. HTTP 429) nunca impida descargar ni
+reproducir el vídeo, limpiando archivos inútiles y ofreciendo generación automática si faltan.
 """
 import glob
 import os
+import re
 from typing import Optional, Dict, Any
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QThread, pyqtSignal, QTimer
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QComboBox, QCheckBox, QProgressBar, QGroupBox, QFileDialog, QMessageBox
+    QComboBox, QCheckBox, QProgressBar, QGroupBox, QFileDialog
 )
 import imageio_ffmpeg
 import yt_dlp
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _clean_ytdlp_error(err: Any) -> str:
+    """Elimina códigos ANSI de color de los mensajes de yt-dlp para mostrar texto limpio."""
+    return _ANSI_RE.sub("", str(err)).strip()
+
+
+def cleanup_useless_download_files(media_path: str):
+    """Elimina archivos temporales (.part, .ytdl) o subtítulos vacíos/corruptos tras una descarga."""
+    if not media_path:
+        return
+    base, _ = os.path.splitext(media_path)
+    escaped = glob.escape(base)
+
+    # 1. Borrar residuos temporales .part / .ytdl / .temp
+    for pattern in (escaped + "*.part*", escaped + "*.ytdl", escaped + "*.temp.*"):
+        for f in glob.glob(pattern):
+            if os.path.abspath(f) != os.path.abspath(media_path):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+
+    # 2. Borrar subtítulos vacíos o inválidos (sin marcas de tiempo -->)
+    for ext in ("*.srt", "*.vtt"):
+        for f in glob.glob(escaped + "." + ext) + glob.glob(escaped + ext[1:]):
+            try:
+                if os.path.getsize(f) == 0:
+                    os.remove(f)
+                    continue
+                with open(f, "r", encoding="utf-8", errors="replace") as fh:
+                    sample = fh.read(4096)
+                if "-->" not in sample:
+                    os.remove(f)
+            except Exception:
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
 
 
 class StreamResolver:
@@ -19,7 +63,7 @@ class StreamResolver:
     def resolve_url(url: str) -> Optional[Dict[str, Any]]:
         """Extrae la URL directa del stream multimedia reproducible sin descargar el archivo."""
         ydl_opts = {
-            'format': 'best[ext=mp4]/best',
+            'format': 'best[vcodec^=avc1][ext=mp4]/best[ext=mp4]/best',
             'quiet': True,
             'no_warnings': True,
             'noplaylist': True,
@@ -40,7 +84,7 @@ class StreamResolver:
                     'format': info.get('format', 'Desconocido')
                 }
         except Exception as e:
-            print(f"[StreamResolver] Error resolviendo URL {url}: {e}")
+            print(f"[StreamResolver] Error resolviendo URL {url}: {_clean_ytdlp_error(e)}")
             return None
 
 
@@ -60,8 +104,9 @@ class StreamResolveWorker(QThread):
 
 
 class DownloadWorker(QThread):
-    progress_signal = pyqtSignal(float, str)  # porcentaje (0-100), mensaje de estado
-    finished_signal = pyqtSignal(bool, str)   # éxito, ruta de archivo o error
+    progress_signal = pyqtSignal(float, str)        # porcentaje (0-100), mensaje de estado
+    subtitle_notice_signal = pyqtSignal(str)        # aviso integrado si fallan los subtítulos web
+    finished_signal = pyqtSignal(bool, str, str)    # éxito, ruta o error, aviso de subtítulos
 
     def __init__(self, url: str, output_folder: str, audio_only: bool = False, download_subtitles: bool = True):
         super().__init__()
@@ -73,6 +118,9 @@ class DownloadWorker(QThread):
 
     def run(self):
         os.makedirs(self.output_folder, exist_ok=True)
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        final_filename = ""
+        sub_notice = ""
 
         def ydl_hook(d):
             if self._is_cancelled:
@@ -83,12 +131,12 @@ class DownloadWorker(QThread):
                 speed = d.get('speed', 0) or 0
                 eta = d.get('eta', 0) or 0
 
-                pct = (downloaded / total * 100) if total > 0 else 0
+                pct = (downloaded / total * 92.0) if total > 0 else 0.0
                 speed_str = f"{speed / (1024 * 1024):.1f} MB/s" if speed else "Calculando..."
-                msg = f"{pct:.1f}% a {speed_str} (ETA: {eta}s)"
-                self.progress_signal.emit(pct, msg)
+                msg = f"{min(92.0, pct):.1f}% a {speed_str} (ETA: {eta}s)"
+                self.progress_signal.emit(min(92.0, pct), msg)
             elif d['status'] == 'finished':
-                self.progress_signal.emit(98.0, "Procesando y finalizando archivo...")
+                self.progress_signal.emit(93.0, "Procesando y finalizando archivo multimedia...")
 
         out_template = os.path.join(self.output_folder, '%(title)s.%(ext)s')
         ydl_opts = {
@@ -97,7 +145,10 @@ class DownloadWorker(QThread):
             'quiet': True,
             'no_warnings': True,
             'noplaylist': True,
-            'ffmpeg_location': imageio_ffmpeg.get_ffmpeg_exe(),
+            'nocolor': True,
+            'ffmpeg_location': ffmpeg_exe,
+            'writesubtitles': False,
+            'writeautomaticsub': False,
         }
 
         if self.audio_only:
@@ -110,42 +161,89 @@ class DownloadWorker(QThread):
                 }],
             })
         else:
+            # Priorizar H.264 (avc1) + AAC (mp4a) para máxima compatibilidad nativa en Windows
+            # (evita descargar vídeos AV1 que fallan al reproducirse en sistemas sin extensión AV1)
             ydl_opts.update({
-                'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+                'format': (
+                    'bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[acodec^=mp4a][ext=m4a]/'
+                    'bestvideo[vcodec^=avc1]+bestaudio/'
+                    'bestvideo[ext=mp4]+bestaudio[ext=m4a]/'
+                    'best[ext=mp4]/best'
+                ),
                 'merge_output_format': 'mp4',
             })
-            if self.download_subtitles:
-                # Intenta descargar subtítulos oficiales o automáticos de la página web
-                ydl_opts.update({
-                    'writesubtitles': True,
-                    'writeautomaticsub': True,
-                    'subtitleslangs': ['es', 'es-ES', 'es-419', 'en', 'en-US'],
-                    'subtitlesformat': 'srt/vtt/best',
-                })
 
+        # --- FASE 1: Descargar el vídeo o audio sin que un fallo de subtítulos pueda abortarlo ---
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(self.url, download=True)
                 if not info:
-                    self.finished_signal.emit(False, "No se pudo obtener información del enlace.")
+                    self.finished_signal.emit(False, "No se pudo obtener información del enlace.", "")
                     return
-                filename = ydl.prepare_filename(info)
-                base, _ = os.path.splitext(filename)
+                prepared = ydl.prepare_filename(info)
+                base, _ = os.path.splitext(prepared)
                 if self.audio_only:
-                    filename = base + ".mp3"
-                elif not os.path.exists(filename) and os.path.exists(base + ".mp4"):
-                    filename = base + ".mp4"
-                self.progress_signal.emit(100.0, "¡Descarga completada!")
-                self.finished_signal.emit(True, filename)
+                    final_filename = base + ".mp3"
+                elif os.path.exists(base + ".mp4"):
+                    final_filename = base + ".mp4"
+                else:
+                    final_filename = prepared
+
+                if not os.path.exists(final_filename):
+                    self.finished_signal.emit(False, "No se encontró el archivo resultante tras la descarga.", "")
+                    return
         except Exception as e:
-            self.finished_signal.emit(False, str(e))
+            if final_filename:
+                cleanup_useless_download_files(final_filename)
+            self.finished_signal.emit(False, _clean_ytdlp_error(e), "")
+            return
+
+        # --- FASE 2: Intentar descargar subtítulos por separado (si falla, se ignora y se limpia) ---
+        if self.download_subtitles and not self.audio_only and not self._is_cancelled:
+            self.progress_signal.emit(95.0, "Vídeo descargado. Buscando subtítulos en la web...")
+            base_no_ext, _ = os.path.splitext(final_filename)
+            sub_opts = {
+                'outtmpl': base_no_ext + '.%(ext)s',
+                'skip_download': True,
+                'writesubtitles': True,
+                'writeautomaticsub': True,
+                'subtitleslangs': ['es', 'en'],
+                'subtitlesformat': 'srt/vtt/best',
+                'quiet': True,
+                'no_warnings': True,
+                'noplaylist': True,
+                'nocolor': True,
+                'sleep_subtitles': 1,
+                'ffmpeg_location': ffmpeg_exe,
+            }
+            try:
+                with yt_dlp.YoutubeDL(sub_opts) as ydl_sub:
+                    ydl_sub.download([self.url])
+            except Exception as sub_err:
+                clean_err = _clean_ytdlp_error(sub_err)
+                if "429" in clean_err:
+                    sub_notice = "La web bloqueó temporalmente la descarga de subtítulos (HTTP 429). Se ignoró y se conservó el vídeo."
+                else:
+                    sub_notice = f"No se pudieron descargar subtítulos web ({clean_err}). Se conservó el vídeo."
+
+            # Limpiar cualquier archivo temporal o subtítulo vacío/inútil
+            cleanup_useless_download_files(final_filename)
+
+            if not find_matching_subtitle(final_filename):
+                if not sub_notice:
+                    sub_notice = "No se encontraron subtítulos en la web para este vídeo."
+                self.subtitle_notice_signal.emit(sub_notice)
+
+        cleanup_useless_download_files(final_filename)
+        self.progress_signal.emit(100.0, "¡Descarga completada!")
+        self.finished_signal.emit(True, final_filename, sub_notice)
 
     def cancel(self):
         self._is_cancelled = True
 
 
 def find_matching_subtitle(media_path: str) -> Optional[str]:
-    """Busca un archivo de subtítulos (.srt o .vtt) asociado al vídeo (incluye sufijos de idioma de yt-dlp)."""
+    """Busca un archivo de subtítulos (.srt o .vtt) válido y no vacío asociado al vídeo."""
     base, _ = os.path.splitext(media_path)
     priority_suffixes = [
         ".srt", ".vtt", "_auto.srt",
@@ -154,25 +252,24 @@ def find_matching_subtitle(media_path: str) -> Optional[str]:
     ]
     for suffix in priority_suffixes:
         cand = base + suffix
-        if os.path.exists(cand):
+        if os.path.exists(cand) and os.path.getsize(cand) > 0:
             return cand
-    # Búsqueda genérica por prefijo del archivo (ej. Video.es-orig.vtt)
     for ext in ("*.srt", "*.vtt"):
-        matches = glob.glob(glob.escape(base) + "." + ext)
+        matches = [m for m in glob.glob(glob.escape(base) + "." + ext) if os.path.getsize(m) > 0]
         if matches:
             return matches[0]
     return None
 
 
 class StreamDownloadDialog(QDialog):
-    """Ventana para descargar vídeos/audios de YouTube u otras webs (con subtítulos) o reproducir streams."""
-    file_downloaded = pyqtSignal(str)          # ruta local descargada
-    stream_resolved = pyqtSignal(str, str)     # (stream_url, title)
+    """Ventana para descargar vídeos/audios de YouTube u otras webs (con subtítulos o generación automática)."""
+    file_downloaded = pyqtSignal(str, bool, str)   # (ruta_local, generar_sub_auto_si_falta, aviso_subtitulos)
+    stream_resolved = pyqtSignal(str, str)         # (stream_url, title)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Descargar / Abrir URL (YouTube y Web) - SquirrelMedia")
-        self.resize(620, 360)
+        self.resize(640, 430)
         self.download_worker: Optional[DownloadWorker] = None
         self.resolve_worker: Optional[StreamResolveWorker] = None
         self.default_folder = os.path.join(os.path.expanduser("~"), "Downloads")
@@ -191,7 +288,7 @@ class StreamDownloadDialog(QDialog):
         layout.addWidget(header)
 
         desc = QLabel(
-            "Pega un enlace de YouTube u otra web compatible para descargarlo (con sus subtítulos si existen) "
+            "Pega un enlace de YouTube u otra web compatible para descargarlo en formato compatible "
             "o reproducirlo directamente en streaming."
         )
         desc.setWordWrap(True)
@@ -207,20 +304,27 @@ class StreamDownloadDialog(QDialog):
         layout.addWidget(url_grp)
 
         # Opciones de descarga
-        opt_grp = QGroupBox("Opciones de Descarga")
+        opt_grp = QGroupBox("Opciones de Descarga y Subtítulos")
         opt_layout = QVBoxLayout(opt_grp)
 
         row_fmt = QHBoxLayout()
         row_fmt.addWidget(QLabel("Formato:"))
         self.combo_mode = QComboBox()
-        self.combo_mode.addItems(["Vídeo completo (MP4)", "Solo Audio (MP3 192 kbps)"])
+        self.combo_mode.addItems(["Vídeo completo (MP4 H.264)", "Solo Audio (MP3 192 kbps)"])
         self.combo_mode.currentIndexChanged.connect(self._on_mode_changed)
         row_fmt.addWidget(self.combo_mode, 1)
         opt_layout.addLayout(row_fmt)
 
-        self.chk_subs = QCheckBox("Intentar descargar subtítulos automáticamente (.srt / .vtt)")
+        self.chk_subs = QCheckBox("Intentar descargar subtítulos web (.srt / .vtt)")
         self.chk_subs.setChecked(True)
         opt_layout.addWidget(self.chk_subs)
+
+        self.chk_auto_gen_fallback = QCheckBox("Si no se encuentran subtítulos en la web, generarlos automáticamente")
+        self.chk_auto_gen_fallback.setChecked(True)
+        self.chk_auto_gen_fallback.setToolTip(
+            "Si la web no ofrece subtítulos o falla su descarga, SquirrelMedia los generará en local tras descargar el vídeo"
+        )
+        opt_layout.addWidget(self.chk_auto_gen_fallback)
 
         row_dir = QHBoxLayout()
         row_dir.addWidget(QLabel("Guardar en:"))
@@ -233,7 +337,7 @@ class StreamDownloadDialog(QDialog):
 
         layout.addWidget(opt_grp)
 
-        # Progreso
+        # Progreso y aviso integrado (sin popups molestos si fallan subtítulos)
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
@@ -242,6 +346,15 @@ class StreamDownloadDialog(QDialog):
         self.lbl_status = QLabel("Listo. Pega un enlace para empezar.")
         self.lbl_status.setStyleSheet("color: #fb923c; font-weight: bold; font-size: 11.5px;")
         layout.addWidget(self.lbl_status)
+
+        self.lbl_notice = QLabel("")
+        self.lbl_notice.setWordWrap(True)
+        self.lbl_notice.setVisible(False)
+        self.lbl_notice.setStyleSheet(
+            "background-color: #1a120b; border: 1px solid #f97316; border-left: 4px solid #f97316; "
+            "border-radius: 4px; padding: 7px 10px; color: #fde68a; font-size: 11px;"
+        )
+        layout.addWidget(self.lbl_notice)
 
         # Botonera
         btn_row = QHBoxLayout()
@@ -265,8 +378,23 @@ class StreamDownloadDialog(QDialog):
 
         layout.addLayout(btn_row)
 
+    def _show_inline_notice(self, text: str, is_error: bool = False):
+        if not text:
+            self.lbl_notice.setVisible(False)
+            return
+        border = "#ef4444" if is_error else "#f97316"
+        fg = "#fecaca" if is_error else "#fde68a"
+        self.lbl_notice.setStyleSheet(
+            f"background-color: #1a120b; border: 1px solid {border}; border-left: 4px solid {border}; "
+            f"border-radius: 4px; padding: 7px 10px; color: {fg}; font-size: 11px;"
+        )
+        self.lbl_notice.setText(text)
+        self.lbl_notice.setVisible(True)
+
     def _on_mode_changed(self, idx: int):
-        self.chk_subs.setEnabled(idx == 0)
+        is_video = (idx == 0)
+        self.chk_subs.setEnabled(is_video)
+        self.chk_auto_gen_fallback.setEnabled(is_video)
 
     def _browse_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Seleccionar carpeta de descarga", self.txt_folder.text())
@@ -278,26 +406,31 @@ class StreamDownloadDialog(QDialog):
         self.btn_stream.setEnabled(not busy)
         self.txt_url.setEnabled(not busy)
         self.combo_mode.setEnabled(not busy)
-        self.chk_subs.setEnabled((not busy) and (self.combo_mode.currentIndex() == 0))
+        is_video = (self.combo_mode.currentIndex() == 0)
+        self.chk_subs.setEnabled((not busy) and is_video)
+        self.chk_auto_gen_fallback.setEnabled((not busy) and is_video)
         self.btn_cancel.setEnabled(busy)
 
     def start_download(self):
         url = self.txt_url.text().strip()
         if not url:
-            QMessageBox.warning(self, "Enlace vacío", "Pega una URL válida (por ejemplo de YouTube).")
+            self._show_inline_notice("Pega una URL válida (por ejemplo de YouTube) antes de descargar.", is_error=True)
             return
 
         folder = self.txt_folder.text().strip() or self.default_folder
         audio_only = (self.combo_mode.currentIndex() == 1)
         dl_subs = self.chk_subs.isChecked() and not audio_only
 
+        self._show_inline_notice("")
         self._set_busy(True)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        self.lbl_status.setText("Conectando con yt-dlp e iniciando descarga...")
+        self.lbl_status.setStyleSheet("color: #fb923c; font-weight: bold; font-size: 11.5px;")
+        self.lbl_status.setText("Conectando e iniciando descarga del vídeo...")
 
         self.download_worker = DownloadWorker(url, folder, audio_only=audio_only, download_subtitles=dl_subs)
         self.download_worker.progress_signal.connect(self._on_download_progress)
+        self.download_worker.subtitle_notice_signal.connect(lambda m: self._show_inline_notice(f"Aviso de subtítulos: {m}"))
         self.download_worker.finished_signal.connect(self._on_download_finished)
         self.download_worker.start()
 
@@ -305,26 +438,43 @@ class StreamDownloadDialog(QDialog):
         self.progress_bar.setValue(int(pct))
         self.lbl_status.setText(msg)
 
-    def _on_download_finished(self, ok: bool, path_or_err: str):
+    def _on_download_finished(self, ok: bool, path_or_err: str, sub_notice: str):
         self._set_busy(False)
         if ok and os.path.exists(path_or_err):
             self.progress_bar.setValue(100)
             sub = find_matching_subtitle(path_or_err)
-            sub_msg = f" (+ subtítulos: {os.path.basename(sub)})" if sub else ""
-            self.lbl_status.setText(f"¡Descargado! {os.path.basename(path_or_err)}{sub_msg}")
-            self.file_downloaded.emit(path_or_err)
-            self.accept()
+            audio_only = (self.combo_mode.currentIndex() == 1)
+            should_auto_gen = (not audio_only) and (sub is None) and self.chk_auto_gen_fallback.isChecked()
+
+            if sub:
+                self.lbl_status.setStyleSheet("color: #4ade80; font-weight: bold; font-size: 11.5px;")
+                self.lbl_status.setText(f"¡Descargado! {os.path.basename(path_or_err)} (+ subtítulos)")
+            else:
+                self.lbl_status.setStyleSheet("color: #4ade80; font-weight: bold; font-size: 11.5px;")
+                self.lbl_status.setText(f"¡Vídeo descargado! {os.path.basename(path_or_err)}")
+                if sub_notice:
+                    extra = " Se iniciará la generación automática de subtítulos." if should_auto_gen else ""
+                    self._show_inline_notice(f"{sub_notice}{extra}", is_error=False)
+
+            self.file_downloaded.emit(path_or_err, should_auto_gen, sub_notice)
+            # Si hubo aviso integrado de subtítulos, dejarlo visible 1.8 s antes de cerrar la ventana
+            if sub_notice:
+                QTimer.singleShot(1800, self.accept)
+            else:
+                self.accept()
         else:
+            self.lbl_status.setStyleSheet("color: #ef4444; font-weight: bold; font-size: 11.5px;")
             self.lbl_status.setText("No se pudo completar la descarga.")
             if "cancelada" not in path_or_err.lower():
-                QMessageBox.warning(self, "Error de Descarga", f"No se pudo descargar el enlace:\n{path_or_err}")
+                self._show_inline_notice(f"Error al descargar el enlace: {path_or_err}", is_error=True)
 
     def start_stream(self):
         url = self.txt_url.text().strip()
         if not url:
-            QMessageBox.warning(self, "Enlace vacío", "Pega una URL válida para reproducir en streaming.")
+            self._show_inline_notice("Pega una URL válida para reproducir en streaming.", is_error=True)
             return
 
+        self._show_inline_notice("")
         self._set_busy(True)
         self.btn_cancel.setEnabled(False)
         self.progress_bar.setRange(0, 0)
@@ -344,7 +494,7 @@ class StreamDownloadDialog(QDialog):
         else:
             self.progress_bar.setValue(0)
             self.lbl_status.setText("No se pudo resolver el stream.")
-            QMessageBox.warning(self, "Error de Streaming", str(payload))
+            self._show_inline_notice(str(payload), is_error=True)
 
     def cancel_download(self):
         if self.download_worker and self.download_worker.isRunning():

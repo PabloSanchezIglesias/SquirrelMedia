@@ -144,7 +144,7 @@ def generar_pdf(ruta_salida: str):
         [Paragraph("<b>Alumnos:</b>", style_table_cell), Paragraph("Equipo de Prácticas de Multimedia", style_table_cell)],
         [Paragraph("<b>Fecha de Entrega:</b>", style_table_cell), Paragraph("4 de Diciembre de 2026", style_table_cell)],
         [Paragraph("<b>Modalidad:</b>", style_table_cell), Paragraph("Evaluación Continua / No Continua", style_table_cell)],
-        [Paragraph("<b>Repositorio:</b>", style_table_cell), Paragraph("https://github.com/usuario/squirrelmedia-esi", style_table_cell)]
+        [Paragraph("<b>Repositorio:</b>", style_table_cell), Paragraph("https://github.com/PabloSanchezIglesias/SquirrelMedia", style_table_cell)]
     ]
     t_info = Table(info_data, colWidths=[4.2 * cm, 10.8 * cm])
     t_info.setStyle(TableStyle([
@@ -255,7 +255,7 @@ def generar_pdf(ruta_salida: str):
         [
             Paragraph("<b>Descarga y Actualización</b>", style_table_cell),
             Paragraph("stream_manager.py<br/>updater.py", style_table_cell),
-            Paragraph("Ventana <b>Descargar / Abrir URL (Ctrl+U)</b> con <b>yt-dlp</b> para bajar vídeos MP4, audios MP3 y <b>subtítulos web</b> (.srt/.vtt) desde YouTube u otras páginas. Comprobador de actualizaciones en el menú Ayuda.", style_table_cell)
+            Paragraph("Ventana <b>Descargar / Abrir URL (Ctrl+U)</b> con <b>yt-dlp</b> para bajar vídeos MP4, audios MP3 y <b>subtítulos web</b>. Al iniciar la app comprueba automáticamente las librerías requeridas y busca actualizaciones en GitHub.", style_table_cell)
         ],
         [
             Paragraph("<b>Comunicación</b>", style_table_cell),
@@ -515,10 +515,11 @@ def generar_pdf(ruta_salida: str):
 
     story.append(Paragraph("3.7 Descarga de YouTube/Web (Ctrl+U) y Control Remoto", style_h2))
     story.append(Paragraph(
-        "Desde <b>Archivo / Herramientas → Descargar / Abrir URL (Ctrl+U)</b> se abre la ventana <code>StreamDownloadDialog</code> "
-        "(<code>stream_manager.py</code>) para pegar enlaces de YouTube u otras webs, descargar vídeo MP4 o audio MP3 con "
-        "<code>yt-dlp</code> (intentando bajar automáticamente sus <b>subtítulos</b>) o abrir streams en directo. Además, el menú "
-        "Herramientas permite activar el <b>Control Remoto Web</b> en el puerto 8080.",
+        "Desde <b>Archivo / Herramientas → Descargar / Abrir URL (Ctrl+U)</b> se abre <code>StreamDownloadDialog</code> "
+        "(<code>stream_manager.py</code>) para pegar enlaces de YouTube u otras webs y descargar vídeo MP4 (H.264/AAC compatible) "
+        "o audio MP3 con <code>yt-dlp</code>. La descarga de subtítulos se ejecuta de forma independiente: si la web falla (ej. "
+        "HTTP 429), se muestra un aviso integrado, se eliminan archivos inútiles, se reproduce el vídeo sin bloqueos y se pueden "
+        "<b>generar subtítulos automáticamente</b> como respaldo. Al arrancar, la app comprueba librerías (ofreciendo instalarlas) y busca actualizaciones.",
         style_body
     ))
 

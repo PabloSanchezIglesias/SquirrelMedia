@@ -23,7 +23,7 @@ from .compression_dialog import CompressionDialog
 from .subtitle_manager import SubtitleManager, AutoSubtitleWorker
 from .shortcuts_dialog import ShortcutsHelpDialog
 from .stream_manager import StreamDownloadDialog, find_matching_subtitle
-from .updater import UpdateCheckerDialog
+from .updater import UpdateCheckerDialog, StartupUpdateWorker, check_dependencies, CURRENT_VERSION
 from .web_remote_server import WebRemoteServer
 from .audio_equalizer import RealtimeEqualizerEngine
 
@@ -50,10 +50,11 @@ class MainWindow(QMainWindow):
         self.eq_engine.set_volume(0.8)
         self.eq_engine.ready_changed.connect(lambda _: self._update_audio_routing())
 
-        # 2. Gestor de Subtítulos, generador automático y servidor remoto web
+        # 2. Gestor de Subtítulos, generador automático, servidor remoto web y comprobador de actualizaciones
         self.subtitle_manager = SubtitleManager()
         self.auto_sub_worker: Optional[AutoSubtitleWorker] = None
         self.web_remote: Optional[WebRemoteServer] = None
+        self.startup_update_worker: Optional[StartupUpdateWorker] = None
 
         # 3. Estado de repetición A-B
         self.ab_start_ms = -1
@@ -67,6 +68,9 @@ class MainWindow(QMainWindow):
 
         # 5. Cargar muestras iniciales si existen
         self._load_initial_samples()
+
+        # 6. Buscar actualizaciones en segundo plano al iniciar
+        self._start_background_update_check()
 
     def init_ui(self):
         central_widget = QWidget(self)
@@ -149,6 +153,7 @@ class MainWindow(QMainWindow):
         self.player.durationChanged.connect(self._on_player_duration_changed)
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
+        self.player.errorOccurred.connect(self._on_player_error)
 
     def setup_menu_bar(self):
         mb = self.menuBar()
@@ -296,7 +301,6 @@ class MainWindow(QMainWindow):
         sample_dir = os.path.join(os.path.dirname(base_dir), "assets", "sample_media")
 
         sample_vid = os.path.join(sample_dir, "muestra_video_esi.mp4")
-        sample_sub = os.path.join(sample_dir, "muestra_subtitulos.srt")
         sample_aud = os.path.join(sample_dir, "muestra_audio.mp3")
 
         if os.path.exists(sample_vid):
@@ -304,8 +308,27 @@ class MainWindow(QMainWindow):
         if os.path.exists(sample_aud):
             self.playlist_panel.add_media(sample_aud, title="[DEMO] Tono de Audio Sintético (MP3 192k)")
 
-        if os.path.exists(sample_sub):
-            self.load_subtitle_file(sample_sub)
+    def _start_background_update_check(self):
+        """Comprueba actualizaciones en segundo plano al arrancar sin bloquear la interfaz."""
+        self.startup_update_worker = StartupUpdateWorker(self)
+        self.startup_update_worker.result_signal.connect(self._on_startup_update_result)
+        self.startup_update_worker.start()
+
+    def _on_startup_update_result(self, ok_net: bool, has_update: bool, latest_tag: str, msg: str):
+        all_ok, _, _ = check_dependencies()
+        libs_txt = "Librerías OK" if all_ok else "Revisar librerías"
+        if has_update:
+            self.status_bar.showMessage(f"SquirrelMedia · {msg} · {libs_txt}", 8000)
+            QMessageBox.information(
+                self,
+                "Actualización disponible - SquirrelMedia",
+                f"Hay una nueva versión de SquirrelMedia disponible en GitHub:\n\n"
+                f"• Versión instalada: v{CURRENT_VERSION}\n"
+                f"• Nueva versión: {latest_tag}\n\n"
+                f"Puedes consultarla desde Ayuda → Comprobar Actualizaciones y Componentes."
+            )
+        elif ok_net:
+            self.status_bar.showMessage(f"SquirrelMedia · {msg} · {libs_txt}", 6000)
 
     # --- Control de Reproducción ---
     def play_playlist_index(self, index: int):
@@ -315,6 +338,11 @@ class MainWindow(QMainWindow):
             title = items[index]['title']
             url = QUrl.fromLocalFile(path)
 
+            # Limpiar subtítulos del vídeo anterior para no mostrar subtítulos que no corresponden
+            self.subtitle_manager.clear()
+            self.video_display.set_subtitle("")
+            self.playlist_panel.lbl_current_sub.setText("Subtítulo: Ninguno cargado")
+
             self.player.setSource(url)
             self.player.play()
             self.control_center_dialog.load_media_for_fft(path)
@@ -323,7 +351,8 @@ class MainWindow(QMainWindow):
 
             sub_candidate = find_matching_subtitle(path)
             if sub_candidate:
-                self.load_subtitle_file(sub_candidate)
+                # Carga silenciosa: si un subtítulo externo/web estuviera dañado, nunca bloquea el vídeo
+                self.load_subtitle_file(sub_candidate, silent=True)
 
     def toggle_play_pause(self):
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
@@ -375,8 +404,8 @@ class MainWindow(QMainWindow):
         self.video_display.show_osd(f"Volumen: {vol}%")
 
     def delta_volume(self, delta: int):
-        cur_vol = int(self.audio_output.volume() * 100)
-        new_vol = max(0, min(100, cur_vol + delta))
+        cur_vol = int(round(self.audio_output.volume() * 100))
+        new_vol = max(0, min(100, int(round((cur_vol + delta) / 5.0)) * 5))
         self.set_volume(new_vol)
 
     def toggle_mute(self):
@@ -453,9 +482,23 @@ class MainWindow(QMainWindow):
 
     def open_stream_download_dialog(self):
         dlg = StreamDownloadDialog(self)
-        dlg.file_downloaded.connect(lambda p: self.playlist_panel.add_media(p, play_now=True))
+        dlg.file_downloaded.connect(self._on_web_file_downloaded)
         dlg.stream_resolved.connect(self.play_stream_url)
         dlg.exec()
+
+    def _on_web_file_downloaded(self, path: str, auto_gen_subs: bool, sub_notice: str):
+        self.playlist_panel.add_media(path, play_now=True)
+        if auto_gen_subs and not find_matching_subtitle(path):
+            self.status_bar.showMessage(
+                f"Reproduciendo {os.path.basename(path)} · Generando subtítulos automáticos...", 6000
+            )
+            self.generate_auto_subtitles("auto", "small")
+        elif sub_notice:
+            self.status_bar.showMessage(f"Reproduciendo: {os.path.basename(path)} · {sub_notice}", 6000)
+
+    def _on_player_error(self, error, error_string: str):
+        if error_string:
+            self.status_bar.showMessage(f"Aviso de reproducción: {error_string}", 8000)
 
     def play_stream_url(self, stream_url: str, title: str):
         self.eq_engine.load_media("")
@@ -588,7 +631,7 @@ class MainWindow(QMainWindow):
         else:
             self.video_display.set_subtitle("")
 
-    def load_subtitle_file(self, path: str):
+    def load_subtitle_file(self, path: str, silent: bool = False):
         if self.subtitle_manager.load_file(path):
             self.subtitle_manager.set_enabled(True)
             self.playlist_panel.chk_sub_enable.blockSignals(True)
@@ -600,7 +643,7 @@ class MainWindow(QMainWindow):
             )
             self.status_bar.showMessage(f"Subtítulos cargados: {os.path.basename(path)} ({len(self.subtitle_manager.items)} líneas)", 5000)
             self._refresh_current_subtitle()
-        else:
+        elif not silent:
             QMessageBox.warning(
                 self, "Subtítulos",
                 f"No se pudieron leer subtítulos válidos en:\n{path}"

@@ -58,6 +58,24 @@ class SeekSlider(QSlider):
         return f"{m:02d}:{s:02d}"
 
 
+class VolumeSlider(QSlider):
+    """Slider de volumen que sube y baja siempre de 5 en 5 con la rueda del ratón."""
+    def __init__(self, parent=None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.setSingleStep(5)
+        self.setPageStep(5)
+
+    def wheelEvent(self, event):
+        delta = event.angleDelta().y()
+        if delta != 0:
+            step = 5 if delta > 0 else -5
+            new_val = max(self.minimum(), min(self.maximum(), int(round((self.value() + step) / 5.0)) * 5))
+            self.setValue(new_val)
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
+
 class ControlsBar(QWidget):
     play_pause_clicked = pyqtSignal()
     stop_clicked = pyqtSignal()
@@ -193,11 +211,11 @@ class ControlsBar(QWidget):
         self.btn_mute.clicked.connect(self.mute_toggled.emit)
         controls_layout.addWidget(self.btn_mute)
 
-        self.slider_vol = QSlider(Qt.Orientation.Horizontal)
+        self.slider_vol = VolumeSlider(self)
         self.slider_vol.setRange(0, 100)
         self.slider_vol.setValue(80)
         self.slider_vol.setFixedWidth(75)
-        self.slider_vol.setToolTip("Control de volumen (Flecha Arriba/Abajo)")
+        self.slider_vol.setToolTip("Control de volumen (Rueda del ratón o Flechas +/-5%)")
         self.slider_vol.valueChanged.connect(self._on_vol_changed)
         controls_layout.addWidget(self.slider_vol)
 
