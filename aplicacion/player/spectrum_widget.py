@@ -185,8 +185,8 @@ class SpectrumAnalyzerWidget(QWidget):
             # RMS de la banda para una lectura más estable y legible
             mag = float(np.sqrt(np.mean(band_slice * band_slice))) if band_slice.size > 0 else 0.0
             db = 20.0 * math.log10(mag + 1e-6) + float(eq_offsets[i])
-            # Rango visual legible: -60 dB (0.0) hasta 0 dB (1.0)
-            norm = (db + 60.0) / 60.0
+            # Rango visual optimizado para voz y música (-68 dB a -12 dB -> 0% a 100%)
+            norm = (db + 68.0) / 56.0
             new_levels[i] = max(0.0, min(1.0, norm))
 
         # Suavizado natural a 60 FPS: subida ágil y caída suave sin saltos bruscos
