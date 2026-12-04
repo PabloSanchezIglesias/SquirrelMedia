@@ -4,17 +4,16 @@ Aplicación nativa de escritorio en Python y PyQt6 con aceleración por hardware
 Paleta SquirrelMedia: fondo negro, barras y detalles verdes, líneas naranja y marrón.
 """
 import os
-import sys
 from typing import Optional
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFileDialog,
-    QMessageBox, QMenuBar, QMenu, QStatusBar, QApplication
+    QMessageBox, QStatusBar
 )
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PyQt6.QtCore import QUrl, Qt
 from PyQt6.QtGui import QAction, QKeySequence, QIcon, QDesktopServices
 
-from .styles import SQUIRRELMEDIA_THEME, register_style_assets
+from .styles import SQUIRRELMEDIA_THEME, register_style_assets, get_app_base_dir, get_writable_base_dir
 from .video_widget import VideoDisplayWidget
 from .controls_bar import ControlsBar
 from .playlist_panel import PlaylistPanel
@@ -34,7 +33,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("SquirrelMedia")
         self.resize(1180, 720)
         self.setStyleSheet(SQUIRRELMEDIA_THEME)
-        logo_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "squirrelmedia_logo.png")
+        logo_path = os.path.join(get_app_base_dir(), "assets", "squirrelmedia_logo.png")
         if os.path.exists(logo_path):
             self.setWindowIcon(QIcon(logo_path))
         self.setAcceptDrops(True)
@@ -297,10 +296,9 @@ class MainWindow(QMainWindow):
         _bind("AB_Clear", QKeySequence(Qt.Key.Key_Backslash), self.control_center_dialog.clear_ab)
 
     def _load_initial_samples(self):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        sample_dir = os.path.join(os.path.dirname(base_dir), "assets", "sample_media")
+        sample_dir = os.path.join(get_app_base_dir(), "assets", "sample_media")
 
-        sample_vid = os.path.join(sample_dir, "muestra_video_esi.mp4")
+        sample_vid = os.path.join(sample_dir, "muestra_video.mp4")
         sample_aud = os.path.join(sample_dir, "muestra_audio.mp3")
 
         if os.path.exists(sample_vid):
@@ -570,8 +568,7 @@ class MainWindow(QMainWindow):
             self.take_snapshot()
 
     def take_snapshot(self):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        snaps_dir = os.path.join(os.path.dirname(base_dir), "capturas")
+        snaps_dir = os.path.join(get_writable_base_dir(), "capturas")
         path = self.video_display.capture_frame(snaps_dir)
         if path:
             self.status_bar.showMessage(f"Captura guardada en: {path}", 5000)
@@ -794,7 +791,7 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def show_about_dialog(self):
-        logo_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "squirrelmedia_logo.png").replace("\\", "/")
+        logo_path = os.path.join(get_app_base_dir(), "assets", "squirrelmedia_logo.png").replace("\\", "/")
         logo_html = f'<p align="center"><img src="{logo_path}" width="96" height="96"></p>' if os.path.exists(logo_path) else ""
         msg = (
             f"{logo_html}"

@@ -11,11 +11,12 @@ from typing import List, Dict, Any, Optional
 import imageio_ffmpeg
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QListWidget, QListWidgetItem,
-    QPushButton, QLabel, QFileDialog, QMessageBox, QCheckBox, QSlider, QTextEdit,
+    QPushButton, QLabel, QFileDialog, QCheckBox, QSlider, QTextEdit,
     QGroupBox, QGridLayout, QComboBox, QProgressBar
 )
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QPixmap
+from .styles import get_app_base_dir
 
 class PlaylistPanel(QWidget):
     item_double_clicked = pyqtSignal(int)          # índice del elemento
@@ -49,7 +50,7 @@ class PlaylistPanel(QWidget):
         title_box = QHBoxLayout()
         title_box.setContentsMargins(2, 2, 2, 2)
         title_box.setSpacing(8)
-        logo_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "squirrelmedia_logo.png")
+        logo_path = os.path.join(get_app_base_dir(), "assets", "squirrelmedia_logo.png")
         if os.path.exists(logo_path):
             logo_lbl = QLabel()
             logo_lbl.setStyleSheet("border: none; background: transparent;")

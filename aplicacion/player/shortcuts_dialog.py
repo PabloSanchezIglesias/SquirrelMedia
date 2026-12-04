@@ -5,10 +5,11 @@ Muestra todas las combinaciones de teclas organizadas de forma visual y clara.
 import os
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView, QWidget
+    QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView
 )
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
+from .styles import get_app_base_dir
 
 SHORTCUTS_DATA = {
     "🎬 Reproducción y Cuadro a Cuadro": [
@@ -162,7 +163,11 @@ class ShortcutsHelpDialog(QDialog):
         layout.addLayout(btn_layout)
 
     def _open_markdown_file(self):
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        md_path = os.path.join(base_dir, "CHULETILLA_ATAJOS.md")
-        if os.path.exists(md_path):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(md_path))
+        candidates = [
+            os.path.join(get_app_base_dir(), "CHULETILLA_ATAJOS.md"),
+            os.path.join(os.path.dirname(get_app_base_dir()), "CHULETILLA_ATAJOS.md"),
+        ]
+        for md_path in candidates:
+            if os.path.exists(md_path):
+                QDesktopServices.openUrl(QUrl.fromLocalFile(md_path))
+                return

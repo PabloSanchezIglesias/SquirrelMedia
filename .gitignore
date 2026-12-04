@@ -12,9 +12,8 @@ aplicacion/build/
 dist/
 build/
 
-# Paquetes comprimidos y capturas temporales antiguas
-Proyecto_multimedia_grupo_practicas_01.zip
-aplicacion/capturas/Captura_PotPlayer_*.png
+# Capturas y archivos temporales locales
+aplicacion/capturas/
 *.log
 .DS_Store
 Thumbs.db

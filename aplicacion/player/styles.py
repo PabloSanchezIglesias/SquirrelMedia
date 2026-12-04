@@ -4,9 +4,25 @@ Fondo negro profundo (#0a0a0a), barras y detalles en verde vivo (#22c55e / #4ade
 y líneas, bordes y acentos en naranja (#f97316) y marrón cálido (#7c4a26).
 """
 import os
+import sys
 from PyQt6.QtCore import QDir
 
-_ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
+
+def get_app_base_dir() -> str:
+    """Devuelve la carpeta base de recursos tanto en código fuente como empaquetado en .exe (PyInstaller)."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return sys._MEIPASS
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def get_writable_base_dir() -> str:
+    """Devuelve una carpeta escribible junto al .exe o la carpeta aplicacion/ en modo código fuente."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+_ASSETS_DIR = os.path.join(get_app_base_dir(), "assets")
 
 
 def register_style_assets():

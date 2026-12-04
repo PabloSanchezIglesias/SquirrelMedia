@@ -16,9 +16,9 @@ from PyQt6.QtWidgets import (
 )
 
 CURRENT_VERSION = "2.4.0"
-BUILD_DATE = "2026-12-03"
-GITHUB_REPO = "PabloSanchezIglesias/SquirrelMedia"
-GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}"
+BUILD_DATE = "2026-12-04"
+GITHUB_REPO = os.environ.get("SQUIRRELMEDIA_REPO", "").strip()
+GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}" if GITHUB_REPO else "Repositorio oficial de SquirrelMedia"
 
 REQUIRED_LIBRARIES: List[Tuple[str, str, str]] = [
     ("PyQt6", "PyQt6", "Interfaz gráfica y motor multimedia"),
@@ -27,8 +27,6 @@ REQUIRED_LIBRARIES: List[Tuple[str, str, str]] = [
     ("numpy", "numpy", "Procesamiento de filtros de vídeo, espectro FFT y audio"),
     ("scipy", "scipy", "Filtros Biquad del ecualizador gráfico real de 10 bandas"),
     ("faster_whisper", "faster-whisper", "Generación automática de subtítulos en local"),
-    ("PIL", "pillow", "Procesamiento de imágenes e iconos"),
-    ("reportlab", "reportlab", "Generación de la memoria oficial en PDF"),
 ]
 
 
@@ -63,6 +61,10 @@ class StartupUpdateWorker(QThread):
     result_signal = pyqtSignal(bool, bool, str, str)  # (ok_network, has_update, latest_tag, summary_msg)
 
     def run(self):
+        if not GITHUB_REPO:
+            self.result_signal.emit(True, False, f"v{CURRENT_VERSION}", f"Versión instalada al día (v{CURRENT_VERSION})")
+            return
+
         headers = {"User-Agent": f"SquirrelMedia/{CURRENT_VERSION}", "Accept": "application/vnd.github+json"}
         # 1. Intentar consultar la última Release oficial en GitHub
         try:

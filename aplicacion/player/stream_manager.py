@@ -8,7 +8,7 @@ import glob
 import os
 import re
 from typing import Optional, Dict, Any
-from PyQt6.QtCore import QThread, pyqtSignal, QTimer
+from PyQt6.QtCore import QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QComboBox, QCheckBox, QProgressBar, QGroupBox, QFileDialog

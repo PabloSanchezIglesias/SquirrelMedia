@@ -1,0 +1,281 @@
+================================================================================
+                                SQUIRRELMEDIA
+                   GUIA DE INSTALACION Y MANUAL DE USUARIO
+                                 Version 2.4.0
+================================================================================
+
+INDICE
+------
+  PARTE 1: GUIA DE INSTALACION
+    1.1 Requisitos del sistema
+    1.2 Instalacion y ejecucion desde el codigo fuente (Python)
+    1.3 Ejecucion mediante el ejecutable independiente (.exe)
+    1.4 Como generar el ejecutable (.exe) para distribuir la aplicacion
+
+  PARTE 2: GUIA DE USUARIO ACTUALIZADA
+    2.1 Interfaz principal y barra de controles
+    2.2 Panel Lateral (F8): Cola, Codecs y Subtitulos Automaticos
+    2.3 Centro de Control (F7): Filtros, Ecualizador, Espectro FFT y Bucle A-B
+    2.4 Estudio de Compresion y Transcodificacion (Ctrl+K)
+    2.5 Descarga y Streaming desde YouTube y Web (Ctrl+U)
+    2.6 Control Remoto Web (Movil) y Comprobacion de Librerias
+    2.7 Tabla completa de atajos de teclado
+    2.8 Solucion de problemas frecuentes
+
+
+================================================================================
+PARTE 1: GUIA DE INSTALACION
+================================================================================
+
+1.1 REQUISITOS DEL SISTEMA
+--------------------------
+- Sistema operativo: Windows 10 u 11 (64 bits).
+  (El codigo fuente tambien puede ejecutarse en Linux y macOS con Python 3.10+).
+- Memoria RAM: minimo 2 GB libres (4 GB recomendados si usas generacion
+  automatica de subtitulos en local).
+- No hace falta instalar codecs externos ni FFmpeg por separado: SquirrelMedia
+  incluye su propio binario portable de FFmpeg.
+
+
+1.2 INSTALACION Y EJECUCION DESDE EL CODIGO FUENTE (PYTHON)
+-----------------------------------------------------------
+1. Instala Python 3.10 o superior desde https://www.python.org/downloads/
+   IMPORTANTE: durante la instalacion marca la casilla "Add Python to PATH".
+
+2. Descarga o descomprime la carpeta del proyecto SquirrelMedia en tu equipo.
+
+3. Abre una terminal (PowerShell o Simbolo del sistema) dentro de la carpeta
+   principal del proyecto e instala las dependencias necesarias:
+
+       pip install -r aplicacion/requirements.txt
+
+   (Nota: si ejecutas la aplicacion sin haber instalado alguna libreria,
+   SquirrelMedia la detectara automaticamente al arrancar y te ofrecera un
+   boton para instalarla en un clic).
+
+4. Inicia la aplicacion de cualquiera de estas dos formas:
+   - Opcion rapida (Windows): haz doble clic en "ejecutar_app.bat".
+   - Desde terminal:
+         cd aplicacion
+         python main.py
+
+
+1.3 EJECUCION MEDIANTE EL EJECUTABLE INDEPENDIENTE (.EXE)
+---------------------------------------------------------
+Si dispones de la carpeta distribuible ya compilada (aplicacion/dist/SquirrelMedia/):
+
+1. NO necesitas instalar Python ni ninguna libreria adicional.
+2. Conserva siempre el archivo "SquirrelMedia.exe" junto a su carpeta "_internal"
+   (no saques el .exe suelto fuera de la carpeta SquirrelMedia/).
+3. Para abrir la aplicacion:
+   - Haz doble clic directamente en "SquirrelMedia.exe", O
+   - Haz doble clic en "ejecutar_app_exe.bat" desde la raiz del proyecto.
+4. Para llevar la aplicacion a otro ordenador con Windows, basta con copiar o
+   comprimir en ZIP la carpeta completa "aplicacion/dist/SquirrelMedia/".
+
+
+1.4 COMO GENERAR EL EJECUTABLE (.EXE) PARA DISTRIBUIR LA APLICACION
+-------------------------------------------------------------------
+Si quieres compilar tu mismo la distribucion .exe a partir del codigo fuente:
+
+1. Asegurate de tener instaladas todas las dependencias (incluyendo PyInstaller):
+       pip install -r aplicacion/requirements.txt
+
+2. Ejecuta el script de empaquetado desde la carpeta "aplicacion/":
+       cd aplicacion
+       python build_exe.py
+
+3. Al terminar, se limpiaran compilaciones anteriores y se generaran la carpeta
+   autocontenida y el paquete ZIP listos para distribuir en:
+       aplicacion/dist/SquirrelMedia/
+         ├── SquirrelMedia.exe
+         ├── GUIA_INSTALACION_Y_USUARIO.txt
+         └── _internal/   (PyQt6, FFmpeg, NumPy, SciPy, yt-dlp, Whisper, assets)
+       aplicacion/dist/SquirrelMedia_Windows.zip   (listo para enviar/compartir)
+
+
+================================================================================
+PARTE 2: GUIA DE USUARIO ACTUALIZADA
+================================================================================
+
+2.1 INTERFAZ PRINCIPAL Y BARRA DE CONTROLES
+-------------------------------------------
+Al abrir SquirrelMedia veras el visor central de video, el panel lateral derecho
+(plegable con F8) y la barra inferior de controles:
+
+- Abrir archivos: arrastra cualquier video/audio sobre la ventana, usa el menu
+  "Archivo -> Abrir Archivo..." o pulsa Ctrl+O.
+- Barra de tiempo con arrastre continuo (scrubbing):
+  * Pasa el raton por encima para ver el minuto exacto en el tooltip.
+  * Haz clic en cualquier punto o manten pulsado el boton izquierdo y arrastra
+    (incluso si el raton se sale ligeramente en vertical) para desplazarte por
+    el video de forma fluida respetando si estaba en play o en pausa.
+- Botones de transporte: Play/Pausa (boton verde o Espacio), Detener, saltar
+  +/-5 segundos, avanzar/retroceder exactamente 1 fotograma (. / , / D), pista
+  anterior y pista siguiente.
+- Volumen (de 5 en 5): gira la rueda del raton sobre el video o sobre la barra
+  de volumen, arrastra la barra verde o usa las flechas Arriba/Abajo para subir
+  o bajar el sonido siempre en pasos exactos de 5% (tecla M para silenciar).
+- Desplegables con flecha indicadora:
+  * Velocidad: de 0.5x a 2.0x (y de 0.25x a 4.0x con las teclas C / X / Z).
+  * Relacion de aspecto: Auto, 16:9, 4:3, 21:9 y Expandir (teclas 1 a 5).
+- Boton rapido de subtitulos: icono de subtitulos en la barra inferior (verde
+  cuando estan activos, tachado en naranja si estan desactivados). Atajos:
+  tecla S o Alt+S.
+- Captura de fotograma: boton de camara o Ctrl+E. Guarda la imagen actual en
+  formato PNG dentro de la carpeta "capturas/".
+- Pantalla completa: boton final de la barra, doble clic sobre el video o
+  teclas Enter / F (Esc para salir).
+
+
+2.2 PANEL LATERAL (F8): COLA, CODECS Y SUBTITULOS AUTOMATICOS
+-------------------------------------------------------------
+Pulsa F8 o el icono lateral para mostrar u ocultar las 3 pestanas:
+
+1. Pestana "Cola":
+   - Muestra los videos y audios cargados. Haz doble clic en cualquiera para
+     reproducirlo.
+   - Permite anadir archivos o carpetas completas, eliminar pistas, limpiar la
+     cola y activar los modos "Repetir" (Off / Todo / Pista) y "Aleatorio".
+
+2. Pestana "Codecs":
+   - Analiza el archivo actual con FFmpeg mostrando tamano en disco, contenedor,
+     codec de video/audio, resolucion, FPS, tasa de bits y frecuencia de audio.
+
+3. Pestana "Subtitulos":
+   - Casilla verde con tick para activar/desactivar subtitulos.
+   - Boton "Cargar Subtitulo Externo (.srt, .vtt)". Al cambiar de video, los
+     subtitulos anteriores se limpian automaticamente para no mostrar texto de
+     un video que no corresponde.
+   - Generacion Automatica de Subtitulos (en local, sin claves API):
+     * Elige el Idioma (Auto-detectar, Espanol, Ingles, Frances, Aleman).
+     * Elige la Calidad del modelo (small recomendado para alta precision en
+       espanol; base o tiny para mayor velocidad; medium para maxima precision).
+     * Pulsa "Generar Subtitulos Automaticos". El audio se procesa en bloques
+       buscando pausas naturales para mostrar progreso fluido y permitir pulsar
+       "Cancelar" en cualquier momento. Al terminar guarda el archivo "_auto.srt"
+       junto al video y lo carga automaticamente encima de la imagen.
+   - Sincronizacion Fina: cuadricula 2x2 (-500 ms, -100 ms, +100 ms, +500 ms) y
+     boton para restablecer a 0 ms.
+   - Tamano de Fuente: deslizador de 14 px a 48 px.
+
+
+2.3 CENTRO DE CONTROL (F7): FILTROS, ECUALIZADOR, ESPECTRO FFT Y BUCLE A-B
+--------------------------------------------------------------------------
+Pulsa F7 o el icono verde de ecualizador en la barra inferior para abrir las
+cuatro pestanas de procesamiento en tiempo real:
+
+1. Filtros de Video (en vivo):
+   - Deslizadores de Brillo, Contraste, Saturacion y Tono (Matiz).
+   - Se aplican en tiempo real sobre el video (incluso mientras esta pausado) y
+     pueden volver a cero con "Restablecer Filtros a Cero".
+
+2. Ecualizador de Audio (real de 10 bandas):
+   - 10 bandas de 32 Hz a 16 kHz (-12 dB a +12 dB) procesadas en tiempo real
+     sobre el sonido del archivo actual.
+   - Incluye perfiles preajustados: Plano (Flat), Rock, Pop, Clasica, Bass
+     Boost, Voz / Dialogos, Jazz y Electronica.
+
+3. Espectro FFT (60 FPS):
+   - Analizador visual fluido a 60 FPS con 32 barras verdes/naranjas, escala
+     vertical en decibelios (0 dB a -60 dB), eje de frecuencias (40 Hz a 10 kHz)
+     y zonas etiquetadas: GRAVES, MEDIOS (VOZ) y AGUDOS.
+   - Refleja en vivo los cambios que realices en el ecualizador.
+
+4. Bucle de Estudio A-B:
+   - Marca un punto inicial [A] (tecla [) y un punto final [B] (tecla ]) para
+     repetir en bucle continuo ese fragmento exacto. Pulsa \ o "Borrar Bucle"
+     para volver a la reproduccion normal.
+
+
+2.4 ESTUDIO DE COMPRESION Y TRANSCODIFICACION (Ctrl+K)
+------------------------------------------------------
+Accesible desde el boton naranja "Transcodificar", menu "Herramientas" o Ctrl+K:
+
+1. Selecciona el archivo origen (se rellena automaticamente con el video activo).
+2. Configura:
+   - Codec de salida: H.264 (AVC), H.265 (HEVC), VP9 (WebM), Extraer Audio MP3
+     o Extraer Audio AAC.
+   - Resolucion: Original, 1080p, 720p, 480p, 360p o 50% de la resolucion.
+   - Calidad CRF (18 = alta calidad, 24 = equilibrado, 32 = maximo ahorro).
+   - Calidad de audio (64k a 256k o copiar original) y velocidad de compresion.
+3. Pulsa "Iniciar Compresion". Al finalizar veras:
+   - 4 tarjetas visuales claras: Tamano Original, Tamano Comprimido, Espacio
+     Ahorrado (%) y Tasa de Compresion (Ratio X:1).
+   - Boton "Ver Informe Texto": abre el informe completo en formato texto con
+     opcion "Guardar y Abrir en .txt".
+   - Botones "Reproducir Resultado" y "Abrir Carpeta".
+
+
+2.5 DESCARGA Y STREAMING DESDE YOUTUBE Y WEB (Ctrl+U)
+-----------------------------------------------------
+Accesible desde "Archivo -> Descargar / Abrir URL...", "Herramientas" o Ctrl+U:
+
+1. Pega el enlace (URL) de YouTube u otra web compatible.
+2. Elige formato: "Video completo (MP4 H.264)" (prioriza H.264/AAC para maxima
+   compatibilidad en Windows) o "Solo Audio (MP3 192 kbps)".
+3. Opciones de subtitulos:
+   - "Intentar descargar subtitulos web (.srt / .vtt)": se ejecuta de forma
+     independiente al video. Si la web falla o bloquea subtitulos (ej. HTTP 429),
+     se muestra un aviso integrado dentro de la ventana, se eliminan archivos
+     temporales o vacios y el video se reproduce sin problemas.
+   - "Si no se encuentran subtitulos en la web, generarlos automaticamente": si
+     la web no ofrece subtitulos, SquirrelMedia los generara automaticamente en
+     local al empezar a reproducir el video.
+4. Pulsa "Descargar y Reproducir" o "Reproducir Stream". La ventana permanecera
+   abierta al terminar para que puedas leer el resultado o descargar otro enlace
+   hasta que pulses "Cerrar".
+
+
+2.6 CONTROL REMOTO WEB (MOVIL) Y COMPROBACION DE LIBRERIAS
+----------------------------------------------------------
+- Control Remoto Web: en "Herramientas -> Control Remoto Web (Movil)..." se
+  inicia un servidor local en el puerto 8080 y se muestra la direccion IP para
+  controlar reproduccion, volumen, pantalla completa y capturas desde el movil
+  en la misma red Wi-Fi.
+- Comprobacion de Librerias y Actualizaciones: en "Ayuda -> Comprobar
+  Actualizaciones y Componentes..." puedes ver el estado de todas las librerias,
+  instalar las que falten con un clic y comprobar actualizaciones.
+
+
+2.7 TABLA COMPLETA DE ATAJOS DE TECLADO
+---------------------------------------
+  Espacio              : Reproducir / Pausar
+  Retroceso            : Detener reproduccion
+  . / D / Shift+Der    : Avanzar 1 fotograma
+  , / Shift+Izq        : Retroceder 1 fotograma
+  Flecha Izq / Der     : Retroceder / Avanzar 5 segundos
+  Ctrl + Izq / Der     : Retroceder / Avanzar 30 segundos
+  Inicio (Home)        : Ir al principio del video (00:00:00)
+  RePag / AvPag        : Pista anterior / siguiente en la cola
+  Flecha Arriba/Abajo  : Subir / Bajar volumen (+/- 5%)
+  Rueda del raton      : Subir / Bajar volumen (+/- 5%)
+  M                    : Silenciar / Activar sonido
+  S / Alt+S            : Activar / Desactivar subtitulos
+  Enter / F            : Pantalla completa (Esc para salir)
+  1, 2, 3, 4, 5        : Aspecto (Auto, 16:9, 4:3, 21:9, Expandir)
+  C / X / Z            : Velocidad +0.1x / -0.1x / Normal (1.0x)
+  F7                   : Centro de Control (Filtros, Ecualizador, FFT, Bucle A-B)
+  F8                   : Mostrar / Ocultar Panel Lateral
+  [ / ] / \            : Fijar inicio A / fin B / Borrar bucle A-B
+  Ctrl + K             : Estudio de Compresion y Transcodificacion
+  Ctrl + U             : Descargar / Abrir URL (YouTube y Web)
+  Ctrl + O             : Abrir archivo(s) multimedia
+  Ctrl + E             : Capturar fotograma actual a PNG
+  F1                   : Abrir guia visual de atajos en pantalla
+  Alt + F4             : Salir de SquirrelMedia
+
+
+2.8 SOLUCION DE PROBLEMAS FRECUENTES
+------------------------------------
+- "Falta alguna libreria al abrir con Python": pulsa el boton verde "Instalar
+  Librerias Ahora" que aparece automaticamente al arrancar, o ejecuta
+  "pip install -r aplicacion/requirements.txt".
+- "La primera vez que genero subtitulos automaticos tarda un poco al inicio":
+  el modelo seleccionado (por ejemplo "small") se descarga una unica vez en la
+  cache local; las siguientes veces carga en pocos segundos.
+- "YouTube devuelve error 429 en los subtitulos": es un limite temporal de
+  YouTube para descargas de subtitulos; SquirrelMedia lo ignora automaticamente,
+  conserva el video descargado y genera los subtitulos en local si tienes
+  marcada la casilla correspondiente.
+================================================================================

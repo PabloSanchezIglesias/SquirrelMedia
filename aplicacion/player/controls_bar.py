@@ -2,7 +2,6 @@
 Barra inferior de controles multimedia de SquirrelMedia.
 Iconografía vectorial pura de alta fidelidad, diseño angular moderno y paleta Ardilla (naranja, marrón y verde).
 """
-from typing import Optional
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSlider, QLabel,
     QComboBox, QToolTip

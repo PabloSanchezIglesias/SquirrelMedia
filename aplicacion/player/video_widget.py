@@ -7,10 +7,10 @@ import math
 import os
 from typing import Optional
 import numpy as np
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem
+from PyQt6.QtWidgets import QWidget, QMenu, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem
 from PyQt6.QtMultimedia import QVideoSink, QVideoFrame
 from PyQt6.QtMultimediaWidgets import QGraphicsVideoItem
-from PyQt6.QtGui import QPainter, QColor, QFont, QPen, QBrush, QAction, QPixmap, QImage
+from PyQt6.QtGui import QPainter, QColor, QFont, QPen, QBrush, QPixmap, QImage
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QRectF, QPoint, QSizeF
 
 class OverlayWidget(QWidget):

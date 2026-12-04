@@ -3,7 +3,7 @@ Generador de iconos vectoriales dinámicos de alta definición para SquirrelMedi
 Sustituye completamente los emojis por gráficos vectoriales limpios y nítidos.
 Paleta Ardilla: Crema (#fff7ed), Naranja Ardilla (#f97316), Verde Bosque (#22c55e) y Marrón Cálido (#d6b89c).
 """
-from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen, QBrush, QPainterPath, QPolygonF
+from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen, QBrush, QPolygonF
 from PyQt6.QtCore import Qt, QPointF, QRectF
 
 def _create_base_pixmap(size: int = 24) -> tuple[QPixmap, QPainter]:

@@ -7,7 +7,7 @@ import re
 import subprocess
 import tempfile
 import wave
-from typing import List, Optional, Tuple
+from typing import List, Optional
 import numpy as np
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -17,10 +17,6 @@ class SubtitleItem:
         self.start_ms = start_ms
         self.end_ms = end_ms
         self.text = text
-
-    def is_active(self, current_ms: int, offset_ms: int = 0) -> bool:
-        adjusted_time = current_ms - offset_ms
-        return self.start_ms <= adjusted_time <= self.end_ms
 
 
 class SubtitleManager:

@@ -3,7 +3,7 @@ Centro de Control de Reproducción y Procesamiento (F7) - SquirrelMedia.
 Ajustes de imagen/vídeo, Ecualizador gráfico de 10 bandas con presets,
 Analizador de Espectro FFT en tiempo real y Repetición A-B.
 """
-from typing import Dict, List, Optional
+from typing import Dict, List
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QLabel,
     QSlider, QPushButton, QComboBox, QGroupBox, QGridLayout

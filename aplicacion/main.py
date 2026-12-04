@@ -16,7 +16,7 @@ if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
 try:
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtWidgets import QApplication
     from PyQt6.QtCore import Qt
     from PyQt6.QtGui import QIcon
 except ImportError:
@@ -27,7 +27,7 @@ except ImportError:
         req_file = os.path.join(current_dir, "requirements.txt")
         rc = subprocess.call([sys.executable, "-m", "pip", "install", "-r", req_file])
         if rc == 0:
-            from PyQt6.QtWidgets import QApplication, QMessageBox
+            from PyQt6.QtWidgets import QApplication
             from PyQt6.QtCore import Qt
             from PyQt6.QtGui import QIcon
         else:
@@ -37,7 +37,7 @@ except ImportError:
         print("Instala las dependencias con: pip install -r aplicacion/requirements.txt")
         sys.exit(1)
 
-from player.styles import register_style_assets, SQUIRRELMEDIA_THEME
+from player.styles import register_style_assets, SQUIRRELMEDIA_THEME, get_app_base_dir
 from player.updater import check_dependencies, DependencyInstallerDialog
 
 
@@ -55,15 +55,16 @@ def main():
     register_style_assets()
     app.setStyleSheet(SQUIRRELMEDIA_THEME)
 
-    logo_path = os.path.join(current_dir, "assets", "squirrelmedia_logo.png")
+    logo_path = os.path.join(get_app_base_dir(), "assets", "squirrelmedia_logo.png")
     if os.path.exists(logo_path):
         app.setWindowIcon(QIcon(logo_path))
 
-    # Comprobar requisitos de librerías al arrancar y ofrecer instalación automática en 1 clic
-    all_ok, _, missing = check_dependencies()
-    if not all_ok:
-        installer = DependencyInstallerDialog(missing)
-        installer.exec()
+    # Comprobar librerías solo cuando se ejecuta desde código fuente (el .exe ya las incluye todas)
+    if not getattr(sys, "frozen", False):
+        all_ok, _, missing = check_dependencies()
+        if not all_ok:
+            installer = DependencyInstallerDialog(missing)
+            installer.exec()
 
     # Importar MainWindow después de la comprobación/instalación para usar las librerías recién instaladas
     from player.main_window import MainWindow

@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QGridLayout, QFrame, QTextEdit
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from .styles import get_app_base_dir, get_writable_base_dir
 
 class TranscodeWorker(QThread):
     progress_signal = pyqtSignal(float, str)
@@ -43,22 +44,31 @@ class TranscodeWorker(QThread):
         duration_sec = self._get_input_duration(ffmpeg_exe, self.input_path)
 
         cmd = [ffmpeg_exe, '-y', '-i', self.input_path]
+        is_webm = self.codec == "VP9 (WebM)" or self.output_path.lower().endswith(".webm")
 
         if self.is_audio_only:
+            cmd.extend(['-map', '0:a:0?', '-vn'])
+            audio_br = '128k' if self.audio_bitrate == "Copiar original" else self.audio_bitrate
             if self.codec == "MP3":
-                cmd.extend(['-vn', '-c:a', 'libmp3lame', '-b:a', self.audio_bitrate])
+                cmd.extend(['-c:a', 'libmp3lame', '-b:a', audio_br])
             else:
-                cmd.extend(['-vn', '-c:a', 'aac', '-b:a', self.audio_bitrate])
+                cmd.extend(['-c:a', 'aac', '-b:a', audio_br])
         else:
+            # Mapear únicamente pista principal de vídeo y audio para evitar fallos con subtítulos/adjuntos incompatibles
+            cmd.extend(['-map', '0:v:0', '-map', '0:a?'])
+
             if self.codec == "H.264 (AVC)":
                 cmd.extend(['-c:v', 'libx264', '-preset', self.preset])
             elif self.codec == "H.265 (HEVC)":
                 cmd.extend(['-c:v', 'libx265', '-preset', self.preset])
             elif self.codec == "VP9 (WebM)":
-                cmd.extend(['-c:v', 'libvpx-vp9'])
+                cmd.extend(['-c:v', 'libvpx-vp9', '-deadline', 'good', '-cpu-used', '4'])
 
             if self.video_bitrate == "Auto (CRF)":
-                cmd.extend(['-crf', str(self.crf)])
+                if self.codec == "VP9 (WebM)":
+                    cmd.extend(['-b:v', '0', '-crf', str(self.crf)])
+                else:
+                    cmd.extend(['-crf', str(self.crf)])
             else:
                 cmd.extend(['-b:v', self.video_bitrate])
 
@@ -72,13 +82,22 @@ class TranscodeWorker(QThread):
                 cmd.extend(['-vf', 'scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2'])
             elif self.resolution == "50% de la resolución":
                 cmd.extend(['-vf', 'scale=trunc(iw/4)*2:trunc(ih/4)*2'])
+            else:
+                # Asegurar dimensiones pares requeridas por yuv420p en H.264/H.265/VP9
+                cmd.extend(['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2'])
 
-            if self.audio_bitrate == "Copiar original":
+            if is_webm:
+                # WebM solo admite audio Opus o Vorbis (AAC falla con código -22 / 4294967274)
+                webm_audio_br = '128k' if self.audio_bitrate == "Copiar original" else self.audio_bitrate
+                cmd.extend(['-c:a', 'libopus', '-b:a', webm_audio_br])
+            elif self.audio_bitrate == "Copiar original":
                 cmd.extend(['-c:a', 'copy'])
             else:
                 cmd.extend(['-c:a', 'aac', '-b:a', self.audio_bitrate])
 
             cmd.extend(['-pix_fmt', 'yuv420p'])
+            if self.output_path.lower().endswith(".mp4"):
+                cmd.extend(['-movflags', '+faststart'])
 
         cmd.append(self.output_path)
 
@@ -94,11 +113,18 @@ class TranscodeWorker(QThread):
             )
 
             time_pattern = re.compile(r'time=(\d+):(\d+):(\d+)\.(\d+)')
+            log_lines = []
 
             while True:
                 line = self.process.stdout.readline()
                 if not line and self.process.poll() is not None:
                     break
+
+                stripped = line.strip()
+                if stripped and not stripped.startswith(("frame=", "size=")):
+                    log_lines.append(stripped)
+                    if len(log_lines) > 40:
+                        log_lines.pop(0)
 
                 if self._is_cancelled:
                     self.process.terminate()
@@ -115,7 +141,7 @@ class TranscodeWorker(QThread):
                     self.progress_signal.emit(pct, f"Comprimiendo: {pct:.1f}% ({current_sec}s / {int(duration_sec)}s)")
 
             retcode = self.process.wait()
-            if retcode == 0 and os.path.exists(self.output_path):
+            if retcode == 0 and os.path.exists(self.output_path) and os.path.getsize(self.output_path) > 0:
                 elapsed = time.time() - start_time
                 new_size_bytes = os.path.getsize(self.output_path)
                 saved_bytes = max(0, orig_size_bytes - new_size_bytes)
@@ -133,7 +159,22 @@ class TranscodeWorker(QThread):
                 self.progress_signal.emit(100.0, "¡Compresión finalizada con éxito!")
                 self.finished_signal.emit(True, self.output_path, metrics)
             else:
-                self.finished_signal.emit(False, f"Error durante la compresión (código {retcode})", {})
+                # Limpiar archivo parcial/vacío si falló la compresión
+                if os.path.exists(self.output_path):
+                    try:
+                        os.remove(self.output_path)
+                    except OSError:
+                        pass
+                signed_code = retcode - (1 << 32) if retcode > 0x7FFFFFFF else retcode
+                err_lines = [
+                    l for l in log_lines
+                    if any(k in l.lower() for k in ("error", "invalid", "failed", "only ", "cannot", "denied", "no such", "not divisible"))
+                ]
+                detail = "\n".join(err_lines[-3:]) if err_lines else ("\n".join(log_lines[-3:]) if log_lines else "")
+                msg = f"Error durante la compresión (código {signed_code})"
+                if detail:
+                    msg = f"{msg}:\n{detail}"
+                self.finished_signal.emit(False, msg, {})
 
         except Exception as e:
             self.finished_signal.emit(False, str(e), {})
@@ -377,20 +418,35 @@ class CompressionDialog(QDialog):
         desc = "Alta calidad" if val <= 20 else ("Equilibrado" if val <= 26 else "Máx. Ahorro")
         self.lbl_crf_val.setText(f"{val} ({desc})")
 
+    def _expected_extension(self) -> str:
+        choice = self.combo_codec.currentText()
+        if "MP3" in choice:
+            return ".mp3"
+        if "AAC" in choice:
+            return ".m4a"
+        if "WebM" in choice:
+            return ".webm"
+        return ".mp4"
+
     def _update_default_output(self):
         in_path = self.txt_input.text().strip()
         if in_path:
-            base, _ = os.path.splitext(in_path)
-            choice = self.combo_codec.currentText()
-            if "MP3" in choice:
-                ext = ".mp3"
-            elif "AAC" in choice:
-                ext = ".m4a"
-            elif "WebM" in choice:
-                ext = ".webm"
+            ext = self._expected_extension()
+            in_abs = os.path.abspath(in_path)
+            in_dir = os.path.dirname(in_abs)
+            stem = os.path.splitext(os.path.basename(in_abs))[0]
+
+            # Evitar escribir dentro de _internal o en carpetas sin permisos de escritura
+            app_dir = os.path.normcase(os.path.abspath(get_app_base_dir()))
+            is_inside_internal = os.path.normcase(in_abs).startswith(app_dir + os.sep) and "_internal" in in_abs
+            if is_inside_internal or not os.access(in_dir, os.W_OK):
+                target_dir = get_writable_base_dir()
+                if not os.access(target_dir, os.W_OK):
+                    target_dir = os.path.expanduser("~")
             else:
-                ext = ".mp4"
-            self.txt_output.setText(f"{base}_comprimido{ext}")
+                target_dir = in_dir
+
+            self.txt_output.setText(os.path.join(target_dir, f"{stem}_comprimido{ext}"))
 
     def browse_input(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -404,7 +460,7 @@ class CompressionDialog(QDialog):
     def browse_output(self):
         path, _ = QFileDialog.getSaveFileName(
             self, "Guardar Archivo Comprimido", self.txt_output.text(),
-            "Vídeo MP4 (*.mp4);;WebM (*.webm);;Audio MP3 (*.mp3);;Todos los archivos (*.*)"
+            "Vídeo MP4 (*.mp4);;WebM (*.webm);;Audio MP3 (*.mp3);;Audio AAC (*.m4a);;Todos los archivos (*.*)"
         )
         if path:
             self.txt_output.setText(path)
@@ -421,8 +477,37 @@ class CompressionDialog(QDialog):
             QMessageBox.warning(self, "Ruta no válida", "Por favor indica dónde guardar el archivo comprimido.")
             return
 
+        expected_ext = self._expected_extension()
+        if not os.path.splitext(out_path)[1]:
+            out_path = out_path + expected_ext
+            self.txt_output.setText(out_path)
+
+        if os.path.normcase(os.path.abspath(in_path)) == os.path.normcase(os.path.abspath(out_path)):
+            QMessageBox.warning(
+                self, "Ruta no válida",
+                "El archivo de destino no puede ser el mismo que el archivo de origen.\n"
+                "Cambia el nombre o la carpeta de salida."
+            )
+            return
+
+        out_dir = os.path.dirname(os.path.abspath(out_path))
+        if out_dir and not os.path.exists(out_dir):
+            try:
+                os.makedirs(out_dir, exist_ok=True)
+            except OSError as e:
+                QMessageBox.warning(self, "Carpeta no válida", f"No se pudo crear la carpeta de destino:\n{e}")
+                return
+
         choice = self.combo_codec.currentText()
         is_audio = "Extraer Audio" in choice
+        audio_exts = {".mp3", ".wav", ".aac", ".flac", ".ogg", ".m4a", ".wma"}
+        if not is_audio and os.path.splitext(in_path)[1].lower() in audio_exts:
+            QMessageBox.warning(
+                self, "Archivo solo de audio",
+                "El archivo seleccionado es solo de audio.\n"
+                "Elige 'Extraer Audio MP3' o 'Extraer Audio AAC' en Códec de Salida."
+            )
+            return
         codec_name = "MP3" if "MP3" in choice else ("AAC" if "AAC" in choice else ("H.265 (HEVC)" if "H.265" in choice else ("VP9 (WebM)" if "VP9" in choice else "H.264 (AVC)")))
 
         self.btn_compress.setEnabled(False)

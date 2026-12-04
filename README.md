@@ -6,86 +6,63 @@
 
 <p align="center">
   <b>Reproductor de vídeo y audio de escritorio en Python y PyQt6</b><br>
-  Subtítulos automáticos · Ecualizador real de 10 bandas · Espectro FFT en vivo · Filtros de vídeo en tiempo real · Estudio de compresión · Descarga de YouTube/Web
+  Subtítulos automáticos · Ecualizador real de 10 bandas · Espectro FFT a 60 FPS · Filtros de vídeo en vivo · Estudio de compresión · Descarga de YouTube/Web
 </p>
 
 ---
 
 ## Características principales
 
-- **Reproducción multi-formato:** MP4, MKV, AVI, MOV, WebM, MP3, WAV, AAC y FLAC con control de velocidad (`0.25x`–`4.0x`), salto fotograma a fotograma (`.`, `,`, `D`) y relaciones de aspecto (`Auto`, `16:9`, `4:3`, `21:9`, `Expandir`).
+- **Reproducción multi-formato:** MP4, MKV, AVI, MOV, WebM, MP3, WAV, AAC y FLAC con arrastre continuo en la barra de progreso (*scrubbing*), control de velocidad (`0.25x`–`4.0x`), volumen de 5 en 5 con la rueda del ratón, salto fotograma a fotograma (`.`, `,`, `D`) y relaciones de aspecto (`Auto`, `16:9`, `4:3`, `21:9`, `Expandir`).
 - **Subtítulos manuales y automáticos:**
-  - Carga de archivos `.srt` y `.vtt` con ajuste fino de sincronización (`+/-100 ms`, `+/-500 ms`) y tamaño de letra.
+  - Carga de archivos `.srt` y `.vtt` con limpieza automática al cambiar de vídeo, ajuste fino de sincronización (`+/-100 ms`, `+/-500 ms`) y tamaño de letra.
   - Botón rápido en la barra inferior y atajo **`S`** / **`Alt + S`** para activar o desactivar subtítulos al instante.
   - **Generación automática de subtítulos** en local (`faster-whisper` + FFmpeg) eligiendo idioma y calidad (`small`, `base`, `tiny`, `medium`), con progreso por bloques y botón de cancelar.
 - **Centro de Control (`F7`):**
   - **Filtros de vídeo reales en tiempo real:** Brillo, Contraste, Saturación y Tono (incluso con el vídeo pausado).
   - **Ecualizador gráfico real de 10 bandas** (`32 Hz` a `16 kHz`, `-12 dB` a `+12 dB`) con presets (*Rock*, *Pop*, *Clásica*, *Bass Boost*, *Voz / Diálogos*, *Jazz*, *Electrónica*).
-  - **Analizador de Espectro FFT en tiempo real** (32 bandas sincronizadas con el audio y el ecualizador).
+  - **Analizador de Espectro FFT a 60 FPS** (32 bandas con escala en dB, frecuencias y zonas *GRAVES / MEDIOS / AGUDOS* sincronizado con el ecualizador).
   - **Bucle de repetición A-B** (`[`, `]`, `\`).
 - **Estudio de Compresión (`Ctrl + K`):** convierte vídeos y audios a H.264, H.265 (HEVC), VP9, MP3 o AAC, mostrando tarjetas visuales de tamaño original, comprimido, **porcentaje de ahorro (%)**, tasa de compresión (`X:1`) y botón **Ver Informe Texto** exportable a `.txt`.
-- **Descarga de YouTube y Web (`Ctrl + U`):** descarga vídeos MP4 (priorizando H.264/AAC compatible con Windows) o audios MP3. Si la descarga de subtítulos web falla (por ejemplo HTTP 429), muestra un aviso integrado, limpia los archivos inútiles, reproduce el vídeo igualmente y ofrece **generar subtítulos automáticamente en local** si faltan.
-- **Verificación e instalación automática al iniciar:** al arrancar, SquirrelMedia comprueba que todas las librerías requeridas estén instaladas (ofreciendo un botón para instalarlas automáticamente con `pip` si falta alguna) y busca actualizaciones en GitHub en segundo plano.
-- **Control Remoto Web (Móvil):** servidor local en el puerto `8080` accesible desde el menú **Herramientas → Control Remoto Web (Móvil)** para controlar la reproducción desde el navegador del móvil.
+- **Descarga de YouTube y Web (`Ctrl + U`):** descarga vídeos MP4 (priorizando H.264/AAC compatible con Windows) o audios MP3 sin cerrar la ventana al terminar. Si la descarga de subtítulos web falla (ej. HTTP 429), muestra un aviso integrado, limpia los archivos inútiles, reproduce el vídeo igualmente y ofrece **generar subtítulos automáticamente en local** como respaldo.
+- **Verificación e instalación automática al iniciar:** al ejecutar desde código fuente comprueba las librerías requeridas y ofrece instalarlas automáticamente en un clic.
+- **Control Remoto Web (Móvil):** servidor local en el puerto `8080` accesible desde **Herramientas → Control Remoto Web (Móvil)** para manejar el reproductor desde el navegador del móvil.
 
 ---
 
 ## Requisitos previos
 
 - **Sistema operativo:** Windows 10 / 11 (64 bits). También compatible con Linux y macOS.
-- **Python:** versión **3.10 o superior** (con `pip` instalado). Puedes descargarlo en https://www.python.org/downloads/ *(marca la casilla **"Add Python to PATH"** durante la instalación)*.
-- **Git** *(opcional, solo si vas a clonar el repositorio por consola)*.
+- **Python:** versión **3.10 o superior** (solo si ejecutas desde código fuente; marca **"Add Python to PATH"** al instalarlo).
 
 ---
 
-## Cómo descargar el proyecto
+## Cómo descargar e instalar el proyecto
 
-### Opción A — Usando Git (recomendado)
-Abre una terminal (**PowerShell** o **Símbolo del sistema**) en la carpeta donde quieras guardar el proyecto y ejecuta:
+> Para una guía detallada paso a paso (código fuente, ejecutable `.exe` y manual completo de usuario) consulta también **[GUIA_INSTALACION_Y_USUARIO.txt](GUIA_INSTALACION_Y_USUARIO.txt)**.
 
-```powershell
-git clone https://github.com/PabloSanchezIglesias/SquirrelMedia.git
-cd SquirrelMedia
-```
+### Opción A — Ejecutar desde código fuente (Python)
+1. Clona el repositorio o descarga el ZIP desde GitHub y descomprímelo.
+2. Abre una terminal dentro de la carpeta del proyecto e instala las dependencias:
+   ```powershell
+   pip install -r aplicacion/requirements.txt
+   ```
+3. Ejecuta **SquirrelMedia**:
+   - Haz doble clic en **`ejecutar_app.bat`**, o
+   - Desde terminal:
+     ```powershell
+     cd aplicacion
+     python main.py
+     ```
 
-### Opción B — Descargar como archivo ZIP (sin Git)
-1. Entra en https://github.com/PabloSanchezIglesias/SquirrelMedia.
-2. Pulsa el botón verde **`<> Code`** y selecciona **`Download ZIP`**.
-3. Descomprime el archivo `.zip` en tu ordenador y abre la carpeta resultante.
-
----
-
-## Cómo instalar dependencias y ejecutar SquirrelMedia
-
-### 1. Instalar las librerías necesarias (solo la primera vez)
-Abre una terminal dentro de la carpeta del proyecto (`SquirrelMedia`) y ejecuta:
-
-```powershell
-pip install -r aplicacion/requirements.txt
-```
-
-> **Nota:** No hace falta instalar FFmpeg ni códecs por separado; `imageio-ffmpeg` incluye el binario necesario automáticamente.
-
-### 2. Ejecutar la aplicación
-
-Puedes abrir **SquirrelMedia** de cualquiera de estas dos formas:
-
-- **Forma rápida (Windows):** haz doble clic en el archivo **`ejecutar_app.bat`** situado en la carpeta principal.
-- **Desde terminal:**
-  ```powershell
-  cd aplicacion
-  python main.py
-  ```
-
-### 3. (Opcional) Generar ejecutable independiente `.exe` para Windows
-Si quieres empaquetar la aplicación en un ejecutable autónomo (`aplicacion/dist/SquirrelMedia/SquirrelMedia.exe`):
-
-```powershell
-cd aplicacion
-python build_exe.py
-```
-
-Después podrás lanzarlo directamente con **`ejecutar_app_exe.bat`**.
+### Opción B — Generar y usar el ejecutable independiente (`.exe` para Windows)
+1. Para compilar la carpeta distribuible autocontenida (`aplicacion/dist/SquirrelMedia/`):
+   ```powershell
+   cd aplicacion
+   python build_exe.py
+   ```
+2. Ejecuta **`aplicacion/dist/SquirrelMedia/SquirrelMedia.exe`** o haz doble clic en **`ejecutar_app_exe.bat`**.
+3. Para distribuir la aplicación a otros equipos Windows sin necesidad de Python ni códecs externos, comparte la carpeta completa **`aplicacion/dist/SquirrelMedia/`**.
 
 ---
 
@@ -96,7 +73,7 @@ Después podrás lanzarlo directamente con **`ejecutar_app_exe.bat`**.
 | **`Espacio`** | Reproducir / Pausar |
 | **`←` / `→`** | Retroceder / Avanzar 5 segundos (`Ctrl` para 30 s) |
 | **`.` / `,` / `D`** | Avanzar / Retroceder 1 fotograma |
-| **`↑` / `↓`** / **`M`** | Subir / Bajar volumen (`+/-5%`) / Silenciar |
+| **`↑` / `↓` / Rueda** | Subir / Bajar volumen de 5 en 5 (`M` para silenciar) |
 | **`S`** / **`Alt + S`** | Activar / Desactivar subtítulos |
 | **`Enter`** / **`F`** | Pantalla completa (`Esc` para salir) |
 | **`1` – `5`** | Relación de aspecto (`Auto`, `16:9`, `4:3`, `21:9`, `Expandir`) |
@@ -116,15 +93,15 @@ Después podrás lanzarlo directamente con **`ejecutar_app_exe.bat`**.
 ```text
 SquirrelMedia/
 ├── aplicacion/
-│   ├── main.py                      # Punto de entrada de SquirrelMedia
-│   ├── requirements.txt             # Dependencias Python
-│   ├── build_exe.py                 # Generador del ejecutable .exe (PyInstaller)
-│   ├── assets/                      # Logo, flecha de desplegables y medios de prueba
-│   └── player/                      # Módulos del reproductor (vídeo, EQ, FFT, subtítulos, compresión, red)
-├── memoria_fuente/                  # Fuente en Markdown de la memoria del proyecto
-├── Memoria_Proyecto_Multimedia.pdf  # Memoria oficial del proyecto (12 páginas)
-├── generar_memoria.py               # Script generador del PDF de la memoria
-├── CHULETILLA_ATAJOS.md             # Guía completa de atajos de teclado
-├── ejecutar_app.bat                 # Lanzador rápido (Python)
-└── ejecutar_app_exe.bat             # Lanzador rápido (.exe compilado)
+│   ├── main.py                       # Punto de entrada de SquirrelMedia
+│   ├── requirements.txt              # Dependencias Python
+│   ├── build_exe.py                  # Generador de distribución .exe (PyInstaller)
+│   ├── SquirrelMedia.spec            # Especificación de empaquetado PyInstaller
+│   ├── assets/                       # Logo, iconos de UI y medios de demostración
+│   └── player/                       # Módulos del reproductor (vídeo, EQ, FFT, subtítulos, compresión, red)
+├── README.md                         # Documentación principal para GitHub
+├── GUIA_INSTALACION_Y_USUARIO.txt    # Guía completa de instalación (código + .exe) y manual de usuario
+├── CHULETILLA_ATAJOS.md              # Referencia completa de atajos de teclado
+├── ejecutar_app.bat                  # Lanzador rápido (Python)
+└── ejecutar_app_exe.bat              # Lanzador rápido (.exe compilado)
 ```
